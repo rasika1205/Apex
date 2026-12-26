@@ -1,40 +1,54 @@
-from flask import Flask, request
-from flask_cors import CORS
-from routes.profile import bp_profile
-from routes.job_finder import bp_jobfinder
-from routes.interview_prep import bp_interview
-from routes.resume_tailoring import bp_tailor
-from routes.salary_estimator import bp_salary
-from routes.application import bp_application
-from routes.career_planner import bp_career
-from routes.rejection_analyzer import bp_rejection
-from routes.job_tracker import bp_tracker
-from routes.news_route import news_bp
-import os
+import threading
+
 from dotenv import load_dotenv
+
 load_dotenv()
 
-apikey = os.getenv("GOOGLE_API_KEY")
-os.environ["GOOGLE_API_KEY"] = apikey
-USER_ID = "demo_user"
+from flask import Flask, jsonify
+from flask_cors import CORS
+
+from routes.application import bp_application
+from routes.career_planner import bp_career
+from routes.interview_prep import bp_interview
+from routes.job_finder import bp_jobfinder
+from routes.job_tracker import bp_tracker
+from routes.news_route import news_bp
+from routes.profile import bp_profile
+from routes.rejection_analyzer import bp_rejection
+from routes.resume_tailoring import bp_tailor
+from routes.salary_estimator import bp_salary
+from services import agent_runner
+from services.problem import Problem
 
 app = Flask(__name__)
-CORS(app)
-app.config["GNEWS_API_KEY"] = os.getenv("GNEWS_API_KEY")
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+CORS(app)  # Any website may ask, but only a signed-in user gets an answer.
+
+for blueprint in (
+    bp_profile, bp_jobfinder, bp_interview, bp_tailor, bp_salary,
+    bp_career, bp_rejection, bp_application, bp_tracker, news_bp,
+):
+    app.register_blueprint(blueprint)
 
 
-app.register_blueprint(news_bp)
-app.register_blueprint(bp_profile)
-app.register_blueprint(bp_jobfinder)
-app.register_blueprint(bp_interview)
-app.register_blueprint(bp_tailor)
-app.register_blueprint(bp_salary)
-app.register_blueprint(bp_career)
-app.register_blueprint(bp_rejection)
-app.register_blueprint(bp_application)
-app.register_blueprint(bp_tracker)
+@app.get("/health")
+def health():
+    return jsonify({"status": "ok", "agents": agent_runner.ready.is_set()})
 
+
+@app.errorhandler(Problem)
+def show_problem(problem):
+    return jsonify({"error": problem.message}), problem.status
+
+
+@app.errorhandler(413)
+def too_large(_):
+    return jsonify({"error": "This file is too large. Up to 5 MB work."}), 413
+
+
+# Loading the agents takes a while on a small server. Until then, everything else already works.
+threading.Thread(target=agent_runner.load, daemon=True).start()
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=8000, use_reloader=False)
+    app.run(port=8000)

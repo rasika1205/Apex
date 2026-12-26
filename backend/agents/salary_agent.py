@@ -1,5 +1,7 @@
 from google.adk.agents import LlmAgent
 
+from agents.model import JSON_ONLY, gemini
+
 SALARY_PROMPT = """
 You are a Salary Estimation Agent for the Indian job market.
 
@@ -32,10 +34,9 @@ RULES:
 - Use Indian salary standards (LPA converted to INR)
 """
 
-
 salary_estimator_agent = LlmAgent(
     name="SalaryEstimatorAgent",
-    model="gemini-2.5-flash-lite",
+    model=gemini(),
     instruction=SALARY_PROMPT,
-    tools=[]
+    generate_content_config=JSON_ONLY,
 )

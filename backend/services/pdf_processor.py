@@ -1,28 +1,19 @@
-import os
-from PyPDF2 import PdfReader
-from langchain.text_splitter import CharacterTextSplitter
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 
-DATA_DIR = "data/resumes"
-os.makedirs(DATA_DIR, exist_ok=True)
+from services.problem import Problem
 
-
-def extract_pdf_text(pdf_file):
-    text = ""
-
-    pdf_reader = PdfReader(pdf_file)
-    for page in pdf_reader.pages:
-        extracted = page.extract_text()
-        if extracted:
-            text += extracted
-
-    return text
+MAX_PAGES = 12
+MAX_LETTERS = 30_000
 
 
-def chunk_text(text):
-    splitter = CharacterTextSplitter(
-        separator="\n",
-        chunk_size=1000,
-        chunk_overlap=200,
-        length_function=len
-    )
-    return splitter.split_text(text)
+def extract_pdf_text(pdf_file) -> str:
+    try:
+        pages = PdfReader(pdf_file).pages
+        text = "\n".join(pages[i].extract_text() or "" for i in range(min(len(pages), MAX_PAGES)))
+    except (PyPdfError, ValueError, KeyError, TypeError):
+        raise Problem("This PDF cannot be read. Please try another file.", 422)
+    text = text.replace("\x00", "").strip()
+    if len(text) < 40:
+        raise Problem("There is no text in this PDF. Pictures of a page, such as scans, cannot be read.", 422)
+    return text[:MAX_LETTERS]

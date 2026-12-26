@@ -1,60 +1,23 @@
-from flask import Blueprint, request, jsonify
-from agents.application_agent import application_agent
-from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
-from google.adk.memory import InMemoryMemoryService
-from services.memory_store import run_session
+import os
+
+from flask import Blueprint, g, jsonify
+
+from services.agent_runner import ask
+from services.auth import uses_agent
+from services.fields import required_text
+from services.problem import Problem
 
 bp_application = Blueprint("application", __name__)
-session_service = InMemorySessionService()
-memory_service = InMemoryMemoryService()
 
-@bp_application.route("/apply", methods=["POST"])
+
+@bp_application.post("/apply")
+@uses_agent
 def auto_apply():
-    data = request.json
-    user_id = data.get("user_id")
-    job_url = data.get("job_url")
+    # It drives a Chrome that is signed in to LinkedIn, so it can only run on the user's own computer.
+    if os.getenv("AUTO_APPLY") != "true":
+        raise Problem("Auto Apply works only when Apex runs on your own computer.", 501)
+    job_url = required_text("job_url", 2000)
 
-    if not job_url:
-        return jsonify({"error": "Job URL is required"}), 400
+    from agents.application_agent import application_agent
 
-    runner = Runner(
-        agent=application_agent,
-        app_name="JobAutomationApp",
-        session_service=session_service,
-        memory_service=memory_service,
-    )
-    import asyncio
-    try:
-        agent_msg = asyncio.run(
-            run_session(
-                runner,
-                f"Apply to this job: {job_url}",
-                session_id=f"apply-{user_id}"
-            )
-        )
-
-
-
-        return jsonify({
-            "status": "completed",
-            "message": "Application submitted",
-            "agent_response": agent_msg
-        })
-
-
-    except Exception as e:
-
-        print("APPLY ERROR:", repr(e))
-
-        import traceback
-
-        traceback.print_exc()
-
-        return jsonify({
-
-            "status": "error",
-
-            "error": str(e)
-
-        }), 500
+    return jsonify({"agent_response": ask(application_agent, f"Apply to this job: {job_url}", g.user_id)})

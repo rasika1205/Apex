@@ -1,6 +1,6 @@
 from google.adk.agents import LlmAgent
-from google.adk.tools import load_memory, preload_memory
-from services.memory_store import auto_save_to_memory
+
+from agents.model import gemini
 
 CAREER_PLANNER_PROMPT = """
 You are a Career Planning & Guidance Agent designed to help students and professionals 
@@ -29,8 +29,6 @@ Rules:
 
 career_planner_agent = LlmAgent(
     name="CareerPlannerAgent",
-    model="gemini-2.5-flash-lite",
+    model=gemini(),
     instruction=CAREER_PLANNER_PROMPT,
-    tools=[preload_memory],
-    after_agent_callback=auto_save_to_memory,
 )

@@ -1,35 +1,29 @@
-from flask import Blueprint, request, jsonify
-from agents.carrer_planner_agent import career_planner_agent
-from google.adk.runners import Runner
-from google.adk.sessions import InMemorySessionService
-from google.adk.memory import InMemoryMemoryService
-from services.memory_store import run_session
+from flask import Blueprint, g, jsonify
+
+from services.agent_runner import ask
+from services.auth import uses_agent
+from services.fields import required_text
 
 bp_career = Blueprint("bp_career", __name__)
-session_service = InMemorySessionService()
-memory_service = InMemoryMemoryService()
 
-@bp_career.route("/career_chat", methods=["POST"])
+_sessions = None
+
+
+def _memory():
+    """What was said so far, one conversation for each user. It lasts until the server restarts."""
+    global _sessions
+    if _sessions is None:
+        from google.adk.sessions import InMemorySessionService
+
+        _sessions = InMemorySessionService()
+    return _sessions
+
+
+@bp_career.post("/career_chat")
+@uses_agent
 def career_chat():
-    data = request.json
-    user_message = data.get("message")
+    message = required_text("message")
 
-    if not user_message:
-        return jsonify({"error": "User message is required"}), 400
+    from agents.carrer_planner_agent import career_planner_agent
 
-    runner = Runner(
-        agent=career_planner_agent,
-        app_name="CareerPlannerAI",
-        session_service=session_service,
-        memory_service=memory_service,
-    )
-    import asyncio
-    response = asyncio.run(run_session(
-        runner,
-        user_message,
-        session_id="career-session-01"
-    ))
-
-    return jsonify({
-        "response": response
-    })
+    return jsonify({"response": ask(career_planner_agent, message, g.user_id, _memory())})

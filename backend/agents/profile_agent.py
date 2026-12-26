@@ -1,21 +1,9 @@
 from google.adk.agents import LlmAgent
-from google.adk.models.google_llm import Gemini
-from google.adk.tools import load_memory, preload_memory
-from google.genai import types
-from services.memory_store import auto_save_to_memory
 
-retry_config = types.HttpRetryOptions(
-    attempts=5,
-    exp_base=7,
-    initial_delay=1,
-    http_status_codes=[429, 500, 503, 504],
-)
+from agents.model import JSON_ONLY, gemini
 
 profile_agent = LlmAgent(
-    model=Gemini(
-        model="gemini-2.5-flash-lite",
-        retry_options=retry_config
-    ),
+    model=gemini(),
     name="ProfileUnderstandingAgent",
     instruction=(
         "You analyze a user's resume text and generate a structured JSON report. "
@@ -47,11 +35,11 @@ profile_agent = LlmAgent(
         "- ALWAYS output only and only valid JSON.\n"
         "- DO NOT add markdown, explanations or headings.\n"
         "- Ensure numerical fields are numbers, not strings.\n"
+        "- All scores are whole numbers from 0 to 100.\n"
         "- If information is missing, infer from resume or leave fields empty but valid.\n"
         "- Provide at least 5 radarData skills and 5 barData categories.\n"
         "- strengths and weaknesses must be lists.\n"
         "- missingSkills should include relevant skills not found in the resume.\n"
     ),
-    tools=[preload_memory],
-    after_agent_callback=auto_save_to_memory,
+    generate_content_config=JSON_ONLY,
 )
