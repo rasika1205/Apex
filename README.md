@@ -22,14 +22,15 @@ The platform is designed with **scalability, extensibility, and real-world hirin
 ### 🔍 Job Discovery & Automation
 
 * Smart job search using role, skills, and preferences
-* Auto-apply workflows (agent-driven)
+* Remote openings with real descriptions, from the free [Himalayas](https://himalayas.app) API
+* Auto-apply on LinkedIn (agent-driven, only on your own computer)
 * Job relevance scoring
 
 ### 📊 Application Tracking
 
 * End-to-end job application tracker
-* Status lifecycle: saved → applied → interview → offer → rejected/ghosted
-* Notes, rejection reasons, and resume version tracking
+* Status lifecycle: applied → interviewing → accepted or rejected
+* Notes for every application
 
 ### 🎯 Interview Preparation
 
@@ -68,26 +69,21 @@ Apex leverages Google ADK (Agent Development Kit) to build modular, task-specifi
 Key highlights:
 
 - Agent-based architecture for clear separation of responsibilities
-- Persistent conversational memory to retain user context across interactions
+- Conversational memory: the career planner remembers what you said earlier in the conversation
 - Tool calling & reasoning loops for complex workflows (e.g., analyze → plan → act)
 - Session-based memory management enabling personalized, stateful user experiences
 
 This design allows Apex to behave less like a static application and more like an intelligent career assistant that improves recommendations over time.
 
 ---
-### Demo
-<img width="1782" height="805" alt="Screenshot 2025-12-14 192258" src="https://github.com/user-attachments/assets/45f94a07-eff9-4d8a-83da-f6b87b445ba4" />
-<img width="1856" height="903" alt="Screenshot 2025-12-14 192146" src="https://github.com/user-attachments/assets/f7469f9e-c98c-4608-9278-5dd6573ab7f8" />
-<img width="1864" height="907" alt="Screenshot 2025-12-11 212015" src="https://github.com/user-attachments/assets/49b7ba36-2106-48e6-b46d-9df6030f550a" />
-<img width="616" height="733" alt="Screenshot 2025-12-13 192844" src="https://github.com/user-attachments/assets/6709abb2-7acc-445b-b7c5-7362c43b4bc4" />
-<img width="1883" height="918" alt="Screenshot 2025-12-13 192932" src="https://github.com/user-attachments/assets/d02295a8-d592-4f1d-8297-089d8241aeb1" />
-<img width="634" height="810" alt="Screenshot 2025-12-13 204120" src="https://github.com/user-attachments/assets/60371342-f93a-4cf8-baa6-c7226726bd95" />
-<img width="623" height="734" alt="Screenshot 2025-12-13 211140" src="https://github.com/user-attachments/assets/b5f50c0d-6f07-4bfc-93de-7281bd6e0050" />
-<img width="1862" height="913" alt="Screenshot 2025-12-13 213400" src="https://github.com/user-attachments/assets/a6fd1789-3b18-40c6-988b-2ba84123018b" />
-<img width="1864" height="897" alt="Screenshot 2025-12-13 220356" src="https://github.com/user-attachments/assets/57f7117a-0f2d-419c-8415-7c13d1838b1b" />
-<img width="1864" height="832" alt="Screenshot 2025-12-14 115731" src="https://github.com/user-attachments/assets/65144b02-22ca-4d65-845e-c335df2f44f9" />
-<img width="1866" height="893" alt="Screenshot 2025-12-14 133304" src="https://github.com/user-attachments/assets/2e389824-ea56-48c6-b066-cb477bed2577" />
-<img width="1865" height="844" alt="Screenshot 2025-12-14 014617" src="https://github.com/user-attachments/assets/7c0235c1-016e-4304-b234-fdb4ab606d6e" />
+### 🖼️ Demo
+
+A 3D staircase, built with Three.js, runs through the whole site: one step for each agent, in dark and light mode.
+
+| | |
+|---|---|
+| ![Start page in dark mode](docs/start-dark.webp) | ![Start page in light mode](docs/start-light.webp) |
+| ![One of the seven agents](docs/agent.webp) | ![Dashboard with 3D charts](docs/dashboard.webp) |
 
 ---
 
@@ -97,30 +93,27 @@ Apex follows a **modular, blueprint-driven Flask architecture**, enabling indepe
 
 ### High-Level Overview
 
-* **Backend:** Flask (Python)
-* **Architecture:** Blueprint-based modular services
-* **Database:** MySQL (job tracking & persistence)
-* **AI/LLM Integration:** Agent-driven workflows
-* **Config Management:** Environment-based (`.env`)
-* **CORS Enabled:** Frontend-ready APIs
-* **Authentication:** Supabase
+* **Frontend:** React, TypeScript, Vite, Three.js
+* **Backend:** Flask (Python), one blueprint for each feature
+* **AI:** Google ADK agents on Gemini
+* **Sign-in and database:** Supabase (Postgres). Row level security makes sure that everybody reaches only their own data.
+* **Hosting:** Render
 
-### Backend Directory Structure
+### Directory Structure
 
 ```text
+frontend/
+├── src/pages/             # One file for each page
+├── src/three/             # The 3D world, objects and charts
+└── src/lib/               # Sign-in, API calls, light and dark mode
 backend/
-├── app.py                 # Flask app initialization & blueprint registration
-├── routes/                # Feature-specific Flask blueprints
-│   ├── profile/
-│   ├── job_finder/
-│   ├── application/
-│   ├── tracker/
-│   ├── interview_prep/
-│   ├── rejection_analyzer/
-│   └── news/
-├── db/                    # Database utilities and connections
-├── requirements.txt       # Python dependencies
-└── .env                   # Environment variables (ignored in git)
+├── app.py                 # Flask app and health check
+├── agents/                # The AI agents and their instructions
+├── routes/                # One blueprint for each feature
+├── services/              # Sign-in check, database, agent runner, job search
+└── requirements.lock      # Exact versions of all packages
+supabase/schema.sql        # The tables and their access rules
+render.yaml                # Hosting plan for Render
 ```
 
 ---
@@ -129,66 +122,86 @@ backend/
 
 ### Prerequisites
 
-* Python **3.8+**
-* `pip`
-* MySQL Server (for job tracking)
-* Virtual environment support
+* Python **3.12** and Node.js **22** or newer
+* A free [Supabase](https://supabase.com) project
+* A free [Gemini API key](https://aistudio.google.com/apikey)
+* Optional: a free [GNews key](https://gnews.io) for the news page
 
----
+### 1️⃣ Set Up Supabase
 
-### Installation & Setup
+1. Create a project and run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor.
+2. Under **Authentication → Sign In / Providers → Email**, turn off **Confirm email**, unless you connect your own email service.
+3. Copy the project URL and the publishable key.
 
-#### 1️⃣ Clone the Repository
+### 2️⃣ Start the Backend
 
 ```bash
 git clone https://github.com/rasika1205/Apex.git
 cd Apex/backend
-```
-
-#### 2️⃣ Create & Activate Virtual Environment
-
-```bash
 python -m venv venv
 source venv/bin/activate       # macOS / Linux
 venv\Scripts\activate          # Windows
-```
-
-#### 3️⃣ Install Dependencies
-
-```bash
 pip install -r requirements.txt
 ```
 
-#### 4️⃣ Environment Configuration
-
-Create a `.env` file inside the `backend` directory:
+Create `backend/.env`:
 
 ```env
-FLASK_ENV=development
-FLASK_DEBUG=1
-
-GOOGLE_API_KEY=your_google_api_key
-GNEWS_API_KEY=your_gnews_api_key
-
-DB_HOST=localhost
-DB_USER=root
-DB_PASSWORD=your_db_password
-DB_NAME=job_tracker
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_KEY=your_publishable_key
+GOOGLE_API_KEY=your_gemini_key
+GNEWS_API_KEY=your_gnews_key
 ```
+
+```bash
+python app.py                  # http://localhost:8000
+```
+
+### 3️⃣ Start the Frontend
+
+Create `frontend/.env`:
+
+```env
+VITE_API_URL=http://localhost:8000
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_KEY=your_publishable_key
+```
+
+```bash
+cd frontend
+npm ci
+npm run dev                    # http://localhost:3000
+```
+
+### Auto Apply
+
+This agent fills in LinkedIn's "Easy Apply" form in your own Chrome, so it is switched off on a public server. To use it on your computer:
+
+1. `pip install -r requirements-auto-apply.txt`
+2. Add `AUTO_APPLY=true` and `CHROME_USER_DATA=<folder of a Chrome profile that is signed in to LinkedIn>` to `backend/.env`, and `CHROME_PROFILE=<name>` if it is not `Default`.
+3. Add `VITE_AUTO_APPLY=true` to `frontend/.env`.
+
+LinkedIn does not allow automated tools, so use it at your own risk.
 
 ---
 
-#### 5️⃣ Run the Development Server
+## ☁️ Deployment
 
-```bash
-python app.py
-```
+[`render.yaml`](render.yaml) describes both parts for [Render](https://render.com): the backend as a free web service and the frontend as a free static site.
 
-Backend will be available at:
+1. Set up Supabase as described above.
+2. In Render, choose **New → Blueprint** and select this repository.
+3. Enter `SUPABASE_URL`, `SUPABASE_KEY`, `GOOGLE_API_KEY` and `GNEWS_API_KEY` when Render asks for them. They are stored only in Render.
+4. In Supabase, enter the address of the site under **Authentication → URL Configuration → Site URL**.
 
-```
-http://127.0.0.1:8000
-```
+Every push to `main` deploys again. Render checks `/health` before it switches to a new version of the backend.
+
+Limits of the free plans:
+
+* The backend sleeps after 15 minutes without visitors. The next visit wakes it up, which takes about a minute.
+* Supabase pauses a project after about a week without activity. One click in its dashboard starts it again.
+* Emails for forgotten passwords reach only members of your Supabase team, until you connect your own email service.
+* The career planner forgets its conversations when the backend sleeps.
 
 ---
 
@@ -208,20 +221,17 @@ Each feature is exposed via a dedicated Flask blueprint.
 | Rejection Analyzer     | `/rejection_analyze` |
 | Career Planner         | `/career_chat`       |
 | Industry News          | `/news`              |
+| Health Check           | `/health`            |
 
 
 ---
 
 ## 🧪 Development Notes
 
-* All APIs are **CORS-enabled**
-* Database transactions use controlled commits
-* Blueprint isolation allows feature-level testing
-* Designed to support future:
-
-  * Agent orchestration (Google ADK)
-  * Resume embeddings & vector search
-  * Scalable async task queues
+* All endpoints except `/health` need the Supabase access token of a signed-in user
+* Each user can ask the agents 40 times an hour (`AGENT_REQUESTS_PER_HOUR`)
+* The Gemini model can be changed with `GEMINI_MODEL`
+* Direct packages are in `requirements.txt`, exact versions in `requirements.lock`
 
 ---
 
@@ -246,6 +256,9 @@ However, you may **not copy, modify, redistribute, or claim this project as your
 * [Flask](https://flask.palletsprojects.com/)
 * [Flask-CORS](https://flask-cors.readthedocs.io/)
 * [python-dotenv](https://pypi.org/project/python-dotenv/)
+* [Three.js](https://threejs.org/)
+* [Supabase](https://supabase.com/)
+* [Himalayas](https://himalayas.app/) for the job openings
 * [GNews API](https://gnews.io/)
 * Open-source AI & developer communities
 
