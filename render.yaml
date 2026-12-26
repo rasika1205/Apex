@@ -14,6 +14,9 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.11
+      # Render's own default adds --preload. Then the agents would load in a process that answers no visitors.
+      - key: GUNICORN_CMD_ARGS
+        value: --access-logfile -
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_KEY
