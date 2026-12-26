@@ -1,299 +1,111 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Rocket, Link as LinkIcon, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Card } from '../components/ui/card';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, ArrowUpRight, Link as LinkIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { PageHead } from '../components/PageHead';
+import { api } from '../lib/api';
+import { need, readFields, readText } from '../lib/read';
+import { SAMPLE_APPLICATIONS } from '../lib/samples';
+import { useAgent } from '../lib/useAgent';
+import { Model } from '../three/Model';
+import { setWorld } from '../three/world/store';
 
-interface ApplicationStep {
-  label: string;
-  status: 'pending' | 'processing' | 'completed' | 'error';
-}
+/** The agent drives a Chrome that is signed in to LinkedIn. A public server has none, so there the page only explains it. */
+const AVAILABLE = import.meta.env.VITE_AUTO_APPLY === 'true';
 
-const AutoApply = () => {
-  const [jobUrl, setJobUrl] = useState('');
-  const [applying, setApplying] = useState(false);
-  const [applicationComplete, setApplicationComplete] = useState(false);
-  const [steps, setSteps] = useState<ApplicationStep[]>([
-    { label: 'Validating job URL', status: 'pending' },
-    { label: 'Extracting job details', status: 'pending' },
-    { label: 'Tailoring resume', status: 'pending' },
-    { label: 'Filling application form', status: 'pending' },
-    { label: 'Submitting application', status: 'pending' },
-  ]);
+const STEPS = ['Check the link', 'Read the opening', 'Tailor your resume', 'Fill in the form', 'Send it for you'];
 
-  const handleAutoApply = async () => {
-  console.log("🔥 Auto apply clicked");
+const order = (i: number) => ({ '--i': i }) as React.CSSProperties;
 
-  if (!jobUrl.trim()) {
-    toast.error("Please enter a job URL");
-    return;
-  }
-
-  setApplying(true);
-  setApplicationComplete(false);
-
-  try {
-    // Step 1: show progress
-    setSteps(prev =>
-      prev.map((s, i) =>
-        i === 0 ? { ...s, status: "processing" } : s
-      )
-    );
-
-    const response = await fetch("http://127.0.0.1:8000/apply", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        job_url: jobUrl,
-        user_id: "demo-user"
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error("Application failed");
-    }
-
-    const data = await response.json();
-    console.log("📥 Backend response:", data);
-
-    // Mark all steps complete
-    setSteps(prev =>
-      prev.map(step => ({ ...step, status: "completed" }))
-    );
-
-    setApplicationComplete(true);
-    toast.success("Application submitted successfully!");
-
-  } catch (err) {
-    console.error(err);
-
-    setSteps(prev =>
-      prev.map(step =>
-        step.status === "processing"
-          ? { ...step, status: "error" }
-          : step
-      )
-    );
-
-    toast.error("Auto-apply failed");
-  } finally {
-    setApplying(false);
-  }
+/** How it went stands in the words of the agent. Errors of the browser follow in further lines. */
+const send = async (url: string) => {
+  const words = need(readText(readFields(await api('/apply', { json: { job_url: url } })).agent_response));
+  const sent = /applied successfully/i.test(words);
+  return { sent, words: words.replace(/^application result:\s*/i, '').split('\n')[0], url, time: new Date() };
 };
 
+const AutoApply = () => {
+  const [url, setUrl] = useState('');
+  const { state, result, problem, run, reset } = useAgent<Awaited<ReturnType<typeof send>>>();
+  const busy = state === 'busy';
+  const progress = busy ? 'busy' : result ? (result.sent ? 'done' : 'failed') : state === 'failed' ? 'failed' : 'idle';
 
-  const resetForm = () => {
-    setJobUrl('');
-    setApplicationComplete(false);
-    setSteps([
-      { label: 'Validating job URL', status: 'pending' },
-      { label: 'Extracting job details', status: 'pending' },
-      { label: 'Tailoring resume', status: 'pending' },
-      { label: 'Filling application form', status: 'pending' },
-      { label: 'Submitting application', status: 'pending' },
-    ]);
+  // An answer can also say that it did not work, so the rocket on the stairs follows this page.
+  useEffect(() => setWorld({ mood: progress }), [progress]);
+
+  const apply = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const answer = await run(() => send(url.trim()));
+    if (answer?.sent) toast.success('Your application is on its way.');
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <h1 className="text-4xl mb-2">Application Automation Agent</h1>
-        <p className="text-xl text-gray-400">
-          Automate your job applications with AI-powered form filling
-        </p>
-      </motion.div>
+    <>
+      <PageHead title="Auto Apply">Paste the link of an opening. The agent opens the form, fills it in and sends the application.</PageHead>
 
-      {/* Main Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-      >
-        <Card className="bg-white/5 backdrop-blur-sm border-white/10 p-8">
-          {!applicationComplete ? (
-            <div className="max-w-2xl mx-auto">
-              <div className="text-center mb-8">
-                <div className="flex justify-center mb-4">
-                  <div className="w-20 h-20 bg-gradient-to-br from-orange-500 to-red-600 rounded-2xl flex items-center justify-center">
-                    <Rocket className="w-10 h-10" />
-                  </div>
-                </div>
-                <h2 className="text-2xl mb-4">Apply to Jobs Automatically</h2>
-                <p className="text-gray-400">
-                  Enter the job application URL and let ALEX handle the rest
-                </p>
+      <section className="panel apply rise" style={order(4)} data-model-area>
+        <Model name={progress === 'done' ? 'plane' : 'rocket'} accent="#ee9160" size={210} state={progress} watching />
+
+        <div aria-live="polite">
+          {!AVAILABLE ? (
+            <>
+              <h2>This agent works on your own computer.</h2>
+              <p>It uses your Chrome and your LinkedIn sign-in, and those should never leave your computer. That is why it is switched off on this website and runs only when you start Apex yourself.</p>
+              <div className="buttons">
+                <a className="button" href="https://github.com/rasika1205/Apex#auto-apply" target="_blank" rel="noreferrer">How to start it <ArrowUpRight /></a>
+                <Link to="/job-search" className="button button--quiet">Search jobs</Link>
               </div>
-
-              {/* URL Input */}
-              <div className="mb-8">
-                <div className="relative">
-                  <LinkIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                  <Input
-                    placeholder="https://example.com/job/apply"
-                    value={jobUrl}
-                    onChange={(e) => setJobUrl(e.target.value)}
-                    disabled={applying}
-                    className="pl-10 bg-white/5 border-white/10 text-white h-12"
-                  />
-                </div>
+            </>
+          ) : result?.sent ? (
+            <>
+              <h2>Your application is sent.</h2>
+              <p>On {result.time.toLocaleString([], { dateStyle: 'long', timeStyle: 'short' })}, for <a className="link" href={result.url} target="_blank" rel="noreferrer">this opening</a>. Good luck!</p>
+              <div className="buttons">
+                <button type="button" className="button" onClick={() => { reset(); setUrl(''); }}>Apply to another job</button>
+                <Link to="/tracker" className="button button--quiet">Open the tracker <ArrowRight /></Link>
               </div>
-
-              {/* Application Steps */}
-              {(applying || steps.some(s => s.status !== 'pending')) && (
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="space-y-3 mb-8"
-                >
-                  {steps.map((step, idx) => (
-                    <div
-                      key={idx}
-                      className={`flex items-center gap-3 p-4 rounded-lg border transition-all ${
-                        step.status === 'completed'
-                          ? 'bg-green-500/10 border-green-500/30'
-                          : step.status === 'processing'
-                          ? 'bg-blue-500/10 border-blue-500/30'
-                          : step.status === 'error'
-                          ? 'bg-red-500/10 border-red-500/30'
-                          : 'bg-white/5 border-white/10'
-                      }`}
-                    >
-                      {step.status === 'completed' ? (
-                        <CheckCircle2 className="w-5 h-5 text-green-400 flex-shrink-0" />
-                      ) : step.status === 'processing' ? (
-                        <Loader2 className="w-5 h-5 text-blue-400 flex-shrink-0 animate-spin" />
-                      ) : step.status === 'error' ? (
-                        <AlertCircle className="w-5 h-5 text-red-400 flex-shrink-0" />
-                      ) : (
-                        <div className="w-5 h-5 rounded-full border-2 border-gray-600 flex-shrink-0" />
-                      )}
-                      <span className={step.status === 'completed' ? 'text-green-400' : ''}>
-                        {step.label}
-                      </span>
-                    </div>
-                  ))}
-                </motion.div>
-              )}
-
-              {/* Action Button */}
-              <Button
-                onClick={handleAutoApply}
-                disabled={applying || !jobUrl.trim()}
-                className="w-full bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 h-12"
-              >
-                {applying ? (
-                  <>
-                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
-                    Applying...
-                  </>
-                ) : (
-                  <>
-                    <Rocket className="w-5 h-5 mr-2" />
-                    Start Auto Apply
-                  </>
-                )}
-              </Button>
-
-              {/* Info */}
-              <div className="mt-6 p-4 bg-blue-500/10 border border-blue-500/30 rounded-lg">
-                <h4 className="text-sm mb-2 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 text-blue-400" />
-                  How it works
-                </h4>
-                <ul className="text-xs text-gray-300 space-y-1 ml-6 list-disc">
-                  <li>APEX extracts job details from the URL</li>
-                  <li>Your resume is automatically tailored for the position</li>
-                  <li>Application forms are filled with your information</li>
-                  <li>The application is submitted on your behalf</li>
-                </ul>
-              </div>
-            </div>
+            </>
           ) : (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="max-w-2xl mx-auto text-center"
-            >
-              <div className="flex justify-center mb-6">
-                <div className="w-24 h-24 bg-gradient-to-br from-green-500 to-emerald-600 rounded-full flex items-center justify-center">
-                  <CheckCircle2 className="w-12 h-12" />
+            <form onSubmit={apply}>
+              <h2>{busy ? 'The agent is applying for you.' : 'Which job is it?'}</h2>
+              <div className="field">
+                <label htmlFor="url">Link to the opening</label>
+                <div className="search__field">
+                  <LinkIcon />
+                  <input id="url" className="input" type="url" required placeholder="https://" aria-describedby="url-hint" disabled={busy} value={url} onChange={(event) => setUrl(event.target.value)} />
                 </div>
+                <p id="url-hint" className="field__hint">It works for LinkedIn openings with the button “Easy Apply”.</p>
               </div>
-              <h2 className="text-3xl mb-4">Application Submitted!</h2>
-              <p className="text-gray-400 mb-8">
-                Your application has been successfully submitted. Good luck!
-              </p>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-                <Card className="bg-white/5 border-white/10 p-4">
-                  <div className="text-sm text-gray-400 mb-1">Application URL</div>
-                  <div className="text-sm truncate">{jobUrl}</div>
-                </Card>
-                <Card className="bg-white/5 border-white/10 p-4">
-                  <div className="text-sm text-gray-400 mb-1">Submitted At</div>
-                  <div className="text-sm">{new Date().toLocaleString()}</div>
-                </Card>
-              </div>
-
-              <div className="flex gap-4 justify-center">
-                <Button
-                  onClick={resetForm}
-                  className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
-                >
-                  Apply to Another Job
-                </Button>
-                <Button
-                  variant="outline"
-                  className="border-white/20 hover:bg-white/5"
-                  onClick={() => window.location.href = '/tracker'}
-                >
-                  View in Tracker
-                </Button>
-              </div>
-            </motion.div>
+              {progress === 'failed' && (
+                <p className="notice" role="alert">
+                  <Model name="alert" size={40} accent="#e58496" alive />
+                  <span>{result ? `The application was not sent. The agent reports: ${result.words}` : `${problem ?? 'The agent did not answer.'} Your application was not sent.`}</span>
+                </p>
+              )}
+              <button type="submit" className="button" disabled={busy}>{busy ? 'Applying…' : progress === 'failed' ? 'Try again' : 'Start applying'}</button>
+            </form>
           )}
-        </Card>
-      </motion.div>
+        </div>
 
-      {/* Recent Applications */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-      >
-        <Card className="bg-white/5 backdrop-blur-sm border-white/10 p-6">
-          <h3 className="text-xl mb-4">Recent Auto-Applications</h3>
-          <div className="space-y-3">
-            {[
-              { company: 'Tech Corp', position: 'Senior Engineer', date: '2 hours ago', status: 'submitted' },
-              { company: 'StartupXYZ', position: 'Full Stack Dev', date: '1 day ago', status: 'submitted' },
-              { company: 'Design Co', position: 'Frontend Engineer', date: '2 days ago', status: 'submitted' },
-            ].map((app, idx) => (
-              <div
-                key={idx}
-                className="flex items-center justify-between p-4 bg-white/5 rounded-lg border border-white/10"
-              >
-                <div>
-                  <div className="mb-1">{app.position}</div>
-                  <div className="text-sm text-gray-400">{app.company} • {app.date}</div>
-                </div>
-                <span className="px-3 py-1 bg-green-500/20 border border-green-500/30 rounded-full text-sm text-green-300">
-                  {app.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </motion.div>
-    </div>
+        <ol className="flight" data-state={progress} aria-label="What the agent does">
+          {STEPS.map((step, i) => <li key={step} style={order(i)}><span>{step}</span></li>)}
+        </ol>
+      </section>
+
+      <section className="rise" style={order(5)} aria-labelledby="recent">
+        <header className="list-head"><h2 id="recent">Recent applications</h2><p>Samples, to show what will stand here</p></header>
+        <ul className="panel rows">
+          {SAMPLE_APPLICATIONS.map(({ company, position, time }, i) => (
+            <li key={company}>
+              <Model name="tower" accent="#ee9160" seed={i + 3} size={52} />
+              <p><strong>{position}</strong>{company}</p>
+              <time>{time}</time>
+              <span className="mark" data-mark="applied">Sent</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
   );
 };
 

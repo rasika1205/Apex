@@ -1,0 +1,42 @@
+.auth { display: grid; align-content: center; justify-items: start; gap: 1.25rem; min-height: 100vh; min-height: 100svh; padding: 1.75rem var(--gutter) 2.5rem; }
+.auth__back { display: inline-flex; align-items: center; gap: 0.625rem; padding: 0.5rem 0; color: var(--ink); font-size: 0.95rem; font-weight: 520; text-decoration: none; }
+.auth__back svg { width: 1.125rem; height: 1.125rem; stroke-width: 1.8; transition: translate 0.45s var(--ease); }
+.auth__back:hover svg { translate: -0.25rem 0; }
+
+.auth > .mode { position: absolute; top: 1.125rem; right: var(--gutter); }
+
+.auth__card { display: grid; width: min(28.5rem, 100%); padding: 1.625rem clamp(1.25rem, 4vw, 2.5rem) 2.25rem; animation: rise 1.1s var(--ease) backwards; }
+.auth__card > .model { margin: -0.25rem 0 0.375rem -1.25rem; }
+/* The bright sea would shine through. */
+[data-mode='light'] .auth__card { background: rgb(255 255 255 / 0.965); }
+.auth__card h1 { font-size: 2.3rem; }
+.auth__text { margin: 0.75rem 0 1.75rem; color: var(--ink-soft); }
+.auth__card .notice { margin-bottom: 1.25rem; }
+.auth__card form { display: grid; gap: 1.25rem; }
+.auth__card form .button { margin-top: 0.5rem; }
+.auth__more { margin-top: 1.625rem; color: var(--ink-soft); }
+.auth__forgot { justify-self: start; margin-top: -0.5rem; color: var(--ink-soft); font-size: 0.93rem; }
+
+.auth__field { position: relative; }
+.auth__field button { position: absolute; top: 0.3125rem; right: 0.3125rem; display: grid; place-items: center; width: 2.625rem; height: 2.625rem; border: 0; border-radius: 0.5625rem; background: none; color: var(--ink-dim); cursor: pointer; transition: color 0.2s; }
+.auth__field button:hover { color: var(--ink); }
+.auth__field button svg { width: 1.25rem; height: 1.25rem; stroke-width: 1.7; }
+.auth__field:has(button) .input { padding-right: 3.375rem; }
+
+/* Low windows: the button at the end of the longest form still has room. */
+@media (max-height: 55em) and (min-aspect-ratio: 9/10) {
+  .auth { gap: 0.625rem; padding-block: 0.75rem; }
+  .auth__card { padding-block: 1.125rem 1.5rem; }
+  .auth__card > .model { width: 5.5rem !important; height: 5.5rem !important; margin: -0.25rem 0 0.25rem -0.75rem; }
+  .auth__card h1 { font-size: 2.05rem; }
+  .auth__text { margin: 0.5rem 0 1.125rem; }
+  .auth__card form { gap: 0.875rem; }
+  .auth__card .input { height: 2.875rem; }
+  .auth__field button { top: 0.125rem; }
+  .auth__more { margin-top: 1.125rem; }
+}
+
+@media (max-aspect-ratio: 9/10) {
+  .auth { align-content: end; justify-items: center; }
+  .auth__card, .auth__back { width: min(31.25rem, 100%); }
+}

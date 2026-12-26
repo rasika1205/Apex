@@ -1,490 +1,297 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'motion/react';
-import { Search, MapPin, Briefcase, DollarSign, FileText, MessageCircle, Copy, Download } from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Card } from '../components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
+import React, { useEffect, useState } from 'react';
+import { ArrowUpRight, Copy, Download, MapPin, Search } from 'lucide-react';
 import { toast } from 'sonner';
-import { supabase } from '../App';
-import { projectId, publicAnonKey } from '../utils/supabase/info';
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip
-} from 'recharts';
+import { Dialog } from '../components/Dialog';
+import { Loader } from '../components/Loader';
+import { PageHead } from '../components/PageHead';
+import { Trouble } from '../components/Trouble';
+import { api, problemOf } from '../lib/api';
+import { rupees } from '../lib/format';
+import { need, readEntries, readFields, readLink, readNumber, readPercent, readText, readTexts } from '../lib/read';
+import { useAgent } from '../lib/useAgent';
+import { Model } from '../three/Model';
+import { Range3D } from '../three/charts/charts';
+import type { ModelState } from '../three/models';
+import { setWorld } from '../three/world/store';
 
 interface Job {
-  id: string;
   title: string;
   company: string;
   location: string;
-  experience: string;
   salary: string;
   description: string;
-  posted: string;
   type: string;
+  experience: string;
+  posted: string;
+  link: string;
 }
 
-const JobSearch = () => {
-  const [searchQuery, setSearchQuery] = useState('software engineer');
-  const [location, setLocation] = useState('remote');
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(false);
-  
-  // Modal states
-  const [resumeModalOpen, setResumeModalOpen] = useState(false);
-  const [salaryModalOpen, setSalaryModalOpen] = useState(false);
-  const [interviewModalOpen, setInterviewModalOpen] = useState(false);
-  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
-  
-  // Modal data
-  const [tailoredResume, setTailoredResume] = useState<any>(null);
-  const [salaryEstimate, setSalaryEstimate] = useState<any>(null);
-  const [interviewQuestions, setInterviewQuestions] = useState<any>(null);
-  const [modalLoading, setModalLoading] = useState(false);
+const readJobs = (answer: unknown): Job[] =>
+  readEntries(readFields(answer).jobs, 'title', ({ title, company, location, salary, description, type, experience, posted, link }) => ({
+    title: readText(title), company: readText(company), location: readText(location), salary: known(readText(salary)), description: readText(description),
+    type: known(readText(type)), experience: known(readText(experience)), posted: known(readText(posted)), link: readLink(link),
+  })).filter(({ title }) => title);
 
-  const searchJobs = async () => {
-    setLoading(true);
+interface TailoredResume {
+  summary: string;
+  keySkills: string[];
+  experience: { title: string; company: string; duration: string; highlights: string[] }[];
+}
+
+const readResume = (answer: unknown): TailoredResume => {
+  const { summary, keySkills, experience } = readFields(answer);
+  return need({
+    summary: readText(summary),
+    keySkills: readTexts(keySkills),
+    experience: readEntries(experience, 'title', ({ title, company, duration, highlights }) => ({ title: readText(title), company: readText(company), duration: readText(duration), highlights: readTexts(highlights) })),
+  });
+};
+
+interface Salary {
+  /** Lowest, lower quarter, median, upper quarter, highest. */
+  values: [number, number, number, number, number];
+  factors: string[];
+}
+
+const readSalary = (answer: unknown): Salary => {
+  const { min, percentile25, median, percentile75, max, factors } = readFields(answer);
+  const values = [min, percentile25, median, percentile75, max].map((value) => readNumber(value) ?? 0).sort((a, b) => a - b);
+  if (values[0] <= 0) throw new Error('The estimate has no numbers');
+  const lakh = values[4] < 1000; // Nobody is paid that little in a year.
+  return { values: values.map((value) => (lakh ? value * 1e5 : value)) as Salary['values'], factors: readTexts(factors) };
+};
+
+interface Interview {
+  questions: { type: string; question: string; answer: string }[];
+  weakAreas: string[];
+  topicsToStudy: string[];
+}
+
+const readInterview = (answer: unknown): Interview => {
+  const { questions, weakAreas, topicsToStudy } = readFields(answer);
+  return {
+    questions: need(readEntries(questions, 'question', (entry) => ({ type: readText(entry.type), question: readText(entry.question), answer: readText(entry.answer) }))),
+    weakAreas: readTexts(weakAreas),
+    topicsToStudy: readTexts(topicsToStudy),
+  };
+};
+
+/** The API writes "Not provided" or "Not specified" where it knows nothing. */
+const known = (text: string) => (/^not /i.test(text) ? '' : text);
+const placeOf = ({ title, company }: Job) => [title, company].filter(Boolean).join(', ');
+/** The description ends with the link, which has its own button. */
+const withoutLink = (text: string) => text.replace(/\s*https?:\/\/\S+\s*$/, '').trim();
+
+const ResumeView = ({ data, match }: { data: TailoredResume; match: number | null }) => {
+  const copy = async () => {
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      const response = await fetch(
-        `http://localhost:8000/find_jobs?q=${encodeURIComponent(searchQuery)}&location=${encodeURIComponent(location)}`,
-        {
-          headers: {
-            'Authorization': `Bearer ${session?.access_token}`,
-          }
-        }
-      );
+      await navigator.clipboard.writeText(data.summary);
+      toast.success('Summary copied.');
+    } catch {
+      toast.error('The browser did not allow copying.');
+    }
+  };
+  return (
+    <div className="answer">
+      {data.summary && (
+        <section>
+          <header><h3>Summary</h3><button type="button" className="button button--quiet button--small" onClick={copy}><Copy /> Copy</button></header>
+          <p>{data.summary}</p>
+        </section>
+      )}
+      {(data.keySkills.length > 0 || match !== null) && (
+        <section>
+          <header><h3>Skills to show</h3>{match !== null && <p><strong>{match}%</strong> match with the role</p>}</header>
+          <ul className="chips">{data.keySkills.map((skill, i) => <li key={i}>{skill}</li>)}</ul>
+        </section>
+      )}
+      {data.experience.length > 0 && (
+        <section>
+          <h3>Experience to show</h3>
+          {data.experience.map(({ title, company, duration, highlights }, i) => (
+            <article key={i}>
+              <h4>{[title, company].filter(Boolean).join(', ')}</h4>
+              <p>{duration}</p>
+              <ul className="points">{highlights.map((text, k) => <li key={k}>{text}</li>)}</ul>
+            </article>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+};
 
-      if (!response.ok) throw new Error('Failed to search jobs');
+const SalaryView = ({ data }: { data: Salary }) => (
+  <div className="answer">
+    <Range3D
+      title="Salary for one year"
+      note="An estimate by the agent, in rupees"
+      values={data.values}
+      names={['Lowest', 'Lower quarter', 'Median', 'Upper quarter', 'Highest']}
+      format={rupees}
+    />
+    {data.factors.length > 0 && (
+      <section>
+        <h3>What the estimate is based on</h3>
+        <ul className="points">{data.factors.map((text, i) => <li key={i}>{text}</li>)}</ul>
+      </section>
+    )}
+  </div>
+);
 
-      const data = await response.json();
-      setJobs(data.jobs);
-      toast.success(`Found ${data.jobs.length} jobs!`);
+const InterviewView = ({ data, job }: { data: Interview; job: Job }) => {
+  const save = () => {
+    const parts = [
+      `Interview preparation: ${placeOf(job)}`,
+      ...data.questions.map(({ question, answer }, i) => `${i + 1}. ${question}\n\n${answer}`),
+      data.weakAreas.length && `Be ready to talk about: ${data.weakAreas.join(', ')}`,
+      data.topicsToStudy.length && `Topics to study: ${data.topicsToStudy.join(', ')}`,
+    ];
+    const url = URL.createObjectURL(new Blob([parts.filter(Boolean).join('\n\n---\n\n')], { type: 'text/plain' }));
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'interview-preparation.txt' });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000); // Safari still reads it after the click.
+    toast.success('Saved as a text file.');
+  };
+  return (
+    <div className="answer">
+      <ol className="questions">
+        {data.questions.map(({ type, question, answer }, i) => (
+          <li key={i}>
+            <h3>{question}</h3>
+            <p>{answer}</p>
+            {type && <small>{type}</small>}
+          </li>
+        ))}
+      </ol>
+      {data.weakAreas.length > 0 && <section><h3>Be ready to talk about</h3><ul className="chips">{data.weakAreas.map((text, i) => <li key={i}>{text}</li>)}</ul></section>}
+      {data.topicsToStudy.length > 0 && <section><h3>Study before the interview</h3><ul className="chips">{data.topicsToStudy.map((text, i) => <li key={i}>{text}</li>)}</ul></section>}
+      <button type="button" className="button button--quiet" onClick={save}><Download /> Save as a text file</button>
+    </div>
+  );
+};
+
+/** "show" turns the answer of the agent into what the dialog shows, or fails if there is nothing in it. */
+const TOOLS = {
+  resume: {
+    path: '/tailor_resume', name: 'Tailor resume', title: 'Your resume for this role', model: 'resume', accent: '#7aa5ee', wait: 'Tailoring your resume…',
+    show: (answer: unknown) => <ResumeView data={readResume(answer)} match={readPercent(readFields(answer).matchScore)} />,
+  },
+  salary: {
+    path: '/estimate_salary', name: 'Estimate salary', title: 'What the role may pay', model: 'coins', accent: '#e8bd78', wait: 'Working out the salary…',
+    show: (answer: unknown) => <SalaryView data={readSalary(answer)} />,
+  },
+  interview: {
+    path: '/interview_prep', name: 'Prepare interview', title: 'Questions to expect', model: 'talk', accent: '#6cc3a2', wait: 'Writing your questions…',
+    show: (answer: unknown, job: Job) => <InterviewView data={readInterview(answer)} job={job} />,
+  },
+} as const;
+type Tool = keyof typeof TOOLS;
+
+interface Answer {
+  state: ModelState;
+  content?: React.ReactNode;
+  problem?: string | null;
+}
+
+/** Asks the agent when it opens. Requests go on and answers stay while the dialog is closed, so that nothing is asked twice. */
+const ToolDialog = ({ job, tool, open, onClose }: { job: Job; tool: Tool; open: boolean; onClose: () => void }) => {
+  const { path, title, model, accent, wait, show } = TOOLS[tool];
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const key = `${tool} ${job.title} ${job.company}`;
+  const { state, content, problem } = answers[key] ?? { state: 'idle' };
+
+  const ask = async () => {
+    const keep = (answer: Answer) => setAnswers((before) => ({ ...before, [key]: answer }));
+    keep({ state: 'busy' });
+    try {
+      keep({ state: 'done', content: show(await api(path, { json: { jobDescription: job.description } }), job) });
     } catch (error) {
       console.error(error);
-      toast.error('Failed to search jobs');
-    } finally {
-      setLoading(false);
+      keep({ state: 'failed', problem: problemOf(error) });
     }
   };
-
-  useEffect(() => {
-    searchJobs();
-  }, []);
-
-  const openResumeModal = async (job: Job) => {
-    setSelectedJob(job);
-    setResumeModalOpen(true);
-    setModalLoading(true);
-    
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      const response = await fetch(
-        `http://localhost:8000/tailor_resume`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session?.access_token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ jobDescription: job.description })
-        }
-      );
-
-      if (!response.ok) throw new Error('Failed to tailor resume');
-
-      const data = await response.json();
-      setTailoredResume(data);
-    } catch (error) {
-      console.error(error);
-      toast.error('Failed to generate tailored resume');
-    } finally {
-      setModalLoading(false);
-    }
-  };
-
-  const openSalaryModal = async (job: Job) => {
-    setSelectedJob(job);
-    setSalaryModalOpen(true);
-    setModalLoading(true);
-    
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      const response = await fetch(
-        `http://localhost:8000/estimate_salary`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session?.access_token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ jobDescription: job.description })
-        }
-      );
-
-      if (!response.ok) throw new Error('Failed to estimate salary');
-
-      const data = await response.json();
-      setSalaryEstimate(data);
-    } catch (error) {
-      console.error(error);
-      toast.error('Failed to estimate salary');
-    } finally {
-      setModalLoading(false);
-    }
-  };
-
-  const openInterviewModal = async (job: Job) => {
-    setSelectedJob(job);
-    setInterviewModalOpen(true);
-    setModalLoading(true);
-    
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      const response = await fetch(
-        `http://localhost:8000/interview_prep`,
-        {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${session?.access_token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ jobDescription: job.description })
-        }
-      );
-
-      if (!response.ok) throw new Error('Failed to generate interview prep');
-
-      const data = await response.json();
-      setInterviewQuestions(data);
-    } catch (error) {
-      console.error(error);
-      toast.error('Failed to generate interview questions');
-    } finally {
-      setModalLoading(false);
-    }
-  };
-
-  const copySummary = () => {
-    if (tailoredResume) {
-      navigator.clipboard.writeText(tailoredResume.summary);
-      toast.success('Copied to clipboard!');
-    }
-  };
-
-  const downloadInterviewPrep = () => {
-    if (interviewQuestions) {
-      const content = interviewQuestions.questions
-        .map((q: any) => `Q: ${q.question}\n\nA: ${q.answer}\n\n---\n\n`)
-        .join('');
-      
-      const blob = new Blob([content], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'interview-prep.txt';
-      a.click();
-      toast.success('Downloaded interview prep!');
-    }
-  };
+  useEffect(() => { if (open && (state === 'idle' || state === 'failed')) void ask(); }, [open, key]);
+  useEffect(() => { if (state !== 'idle') setWorld({ mood: state }); }, [state]);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-      >
-        <h1 className="text-4xl mb-2">Job Search Agent</h1>
-        <p className="text-xl text-gray-400">
-          Find your perfect job opportunity with AI assistance
-        </p>
-      </motion.div>
+    <Dialog open={open} onClose={onClose} title={title} note={placeOf(job)} model={model} accent={accent} state={state === 'done' ? 'idle' : state}>
+      {content ?? (state === 'failed' ? <Trouble onRetry={() => void ask()}>{problem ?? 'The agent did not answer.'}</Trouble> : <Loader>{wait}</Loader>)}
+    </Dialog>
+  );
+};
 
-      {/* Search Bar */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.1 }}
-      >
-        <Card className="bg-white/5 backdrop-blur-sm border-white/10 p-6">
-          <div className="flex flex-col md:flex-row gap-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <Input
-                placeholder="Job title, keywords..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10 text-white"
-              />
-            </div>
-            <div className="flex-1 relative">
-              <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <Input
-                placeholder="Location..."
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                className="pl-10 bg-white/5 border-white/10 text-white"
-              />
-            </div>
-            <Button
-              onClick={searchJobs}
-              disabled={loading}
-              className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
-            >
-              {loading ? 'Searching...' : 'Search Jobs'}
-            </Button>
-          </div>
-        </Card>
-      </motion.div>
+const JobCard = ({ job, index, onTool }: { job: Job; index: number; onTool: (tool: Tool) => void }) => {
+  const details = [job.type, job.experience, job.posted].filter(Boolean);
+  return (
+    <article className="panel job rise" style={{ '--i': index } as React.CSSProperties} data-tilt="flat">
+      <Model name="tower" accent="#a893e6" seed={(job.company.length * 7 + index) % 24} size={104} />
+      <div className="job__text">
+        <h2>{job.title}</h2>
+        <p>{[job.company, job.location].filter(Boolean).join(', ')}</p>
+        <p>{job.salary || 'The salary is not in the posting'}</p>
+        {details.length > 0 && <ul className="chips">{details.map((text, i) => <li key={i}>{text}</li>)}</ul>}
+        {job.description && (
+          <details>
+            <summary>About the role</summary>
+            <p>{withoutLink(job.description)}</p>
+          </details>
+        )}
+      </div>
+      <div className="job__tools">
+        {(Object.keys(TOOLS) as Tool[]).map((tool) => (
+          <button key={tool} type="button" className="tool" onClick={() => onTool(tool)}>
+            <Model name={TOOLS[tool].model} accent={TOOLS[tool].accent} size={40} />{TOOLS[tool].name}
+          </button>
+        ))}
+        {job.link && <a className="link" href={job.link} target="_blank" rel="noreferrer">Open the posting <ArrowUpRight /></a>}
+      </div>
+    </article>
+  );
+};
 
-      {/* Job Results */}
-      <div className="grid grid-cols-1 gap-6">
-        {jobs.map((job, idx) => (
-          <motion.div
-            key={job.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 * (idx + 1) }}
-          >
-            <Card className="bg-white/5 backdrop-blur-sm border-white/10 p-6 hover:border-white/20 transition-all">
-              <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
-                <div className="flex-1">
-                  <h3 className="text-2xl mb-2">{job.title}</h3>
-                  <div className="flex flex-wrap gap-4 text-gray-400 mb-4">
-                    <div className="flex items-center gap-2">
-                      <Briefcase className="w-4 h-4" />
-                      {job.company}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <MapPin className="w-4 h-4" />
-                      {job.location}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <DollarSign className="w-4 h-4" />
-                      {job.salary}
-                    </div>
-                  </div>
-                  <p className="text-gray-300 mb-4">{job.description}</p>
-                  <div className="flex flex-wrap gap-2 text-sm">
-                    <span className="px-3 py-1 bg-blue-500/20 border border-blue-500/30 rounded-full text-blue-300">
-                      {job.type}
-                    </span>
-                    <span className="px-3 py-1 bg-purple-500/20 border border-purple-500/30 rounded-full text-purple-300">
-                      {job.experience}
-                    </span>
-                    <span className="px-3 py-1 bg-green-500/20 border border-green-500/30 rounded-full text-green-300">
-                      {job.posted}
-                    </span>
-                  </div>
-                </div>
+const JobSearch = () => {
+  const [query, setQuery] = useState('software engineer');
+  const [location, setLocation] = useState('India');
+  const { state, result: jobs, problem, run } = useAgent<Job[]>();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<{ job: Job; tool: Tool } | null>(null);
 
-                <div className="flex lg:flex-col gap-2">
-                  <Button
-                    onClick={() => openResumeModal(job)}
-                    className="flex-1 lg:flex-none bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600"
-                  >
-                    <FileText className="w-4 h-4 mr-2" />
-                    Tailor Resume
-                  </Button>
-                  <Button
-                    onClick={() => openSalaryModal(job)}
-                    className="flex-1 lg:flex-none bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600"
-                  >
-                    <DollarSign className="w-4 h-4 mr-2" />
-                    Estimate Salary
-                  </Button>
-                  <Button
-                    onClick={() => openInterviewModal(job)}
-                    className="flex-1 lg:flex-none bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
-                  >
-                    <MessageCircle className="w-4 h-4 mr-2" />
-                    Interview Prep
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          </motion.div>
+  const search = () => run(async () => readJobs(await api(`/find_jobs?${new URLSearchParams({ q: query, location })}`)));
+  useEffect(() => { void search(); }, []);
+
+  return (
+    <>
+      <PageHead title="Job Search">Say what you want to do and from which country. The agent finds remote openings that fit your resume.</PageHead>
+
+      <form className="panel search rise" style={{ '--i': 4 } as React.CSSProperties} onSubmit={(event) => { event.preventDefault(); void search(); }}>
+        <div className="field">
+          <label htmlFor="query">Role or keywords</label>
+          <div className="search__field"><Search /><input id="query" className="input" required value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+        </div>
+        <div className="field">
+          <label htmlFor="location">Country</label>
+          <div className="search__field"><MapPin /><input id="location" className="input" value={location} onChange={(event) => setLocation(event.target.value)} /></div>
+        </div>
+        <button type="submit" className="button" disabled={state === 'busy'}>{state === 'busy' ? 'Searching…' : 'Search jobs'}</button>
+      </form>
+
+      <p className="unseen" role="status">{state === 'done' && `Openings found: ${jobs?.length}`}</p>
+      <div className="jobs" aria-busy={state === 'busy'}>
+        {state === 'busy' && <Loader size={190}>Looking for openings…</Loader>}
+        {state === 'failed' && <Trouble onRetry={() => void search()}>{problem ?? 'The search did not work.'}</Trouble>}
+        {state === 'done' && jobs?.length === 0 && (
+          <div className="nothing"><Model name="magnifier" accent="#a893e6" size={150} alive /><p>No openings for this search. Try fewer words or another country.</p></div>
+        )}
+        {state === 'done' && jobs?.map((job, i) => (
+          <JobCard key={`${job.title} ${job.company} ${i}`} job={job} index={i} onTool={(tool) => { setChosen({ job, tool }); setOpen(true); }} />
         ))}
       </div>
 
-      {/* Resume Tailoring Modal */}
-      <Dialog open={resumeModalOpen} onOpenChange={setResumeModalOpen}>
-        <DialogContent className="bg-black border-white/20 text-white max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">Tailored Resume for {selectedJob?.title}</DialogTitle>
-          </DialogHeader>
-          {modalLoading ? (
-            <div className="flex justify-center py-12">
-              <div className="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : tailoredResume ? (
-            <div className="space-y-6">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-sm text-gray-400">Professional Summary</h4>
-                  <Button size="sm" variant="outline" onClick={copySummary}>
-                    <Copy className="w-4 h-4 mr-2" />
-                    Copy
-                  </Button>
-                </div>
-                <p className="p-4 bg-white/5 rounded-lg border border-white/10">
-                  {tailoredResume.summary}
-                </p>
-              </div>
+      {state === 'done' && Boolean(jobs?.length) && <p className="source">Openings from <a className="link" href="https://himalayas.app" target="_blank" rel="noreferrer">Himalayas</a></p>}
 
-              <div>
-                <h4 className="text-sm text-gray-400 mb-2">Key Skills</h4>
-                <div className="flex flex-wrap gap-2">
-                  {tailoredResume.keySkills.map((skill: string, idx: number) => (
-                    <span
-                      key={idx}
-                      className="px-3 py-1 bg-blue-500/20 border border-blue-500/30 rounded-full text-sm"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-              </div>
-
-              <div>
-                <h4 className="text-sm text-gray-400 mb-2">Experience Highlights</h4>
-                {tailoredResume.experience.map((exp: any, idx: number) => (
-                  <div key={idx} className="p-4 bg-white/5 rounded-lg border border-white/10 mb-3">
-                    <div className="mb-2">{exp.title} at {exp.company}</div>
-                    <div className="text-sm text-gray-400 mb-2">{exp.duration}</div>
-                    <ul className="list-disc list-inside space-y-1 text-sm text-gray-300">
-                      {exp.highlights.map((highlight: string, hIdx: number) => (
-                        <li key={hIdx}>{highlight}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-4 bg-green-500/10 border border-green-500/30 rounded-lg">
-                <div className="text-sm text-gray-400 mb-1">Match Score</div>
-                <div className="text-3xl text-green-400">{tailoredResume.matchScore}%</div>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      {/* Salary Estimator Modal */}
-      <Dialog open={salaryModalOpen} onOpenChange={setSalaryModalOpen}>
-        <DialogContent className="bg-black border-white/20 text-white max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">Salary Estimate for {selectedJob?.title}</DialogTitle>
-          </DialogHeader>
-          {modalLoading ? (
-            <div className="flex justify-center py-12">
-              <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : salaryEstimate ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-3 gap-4">
-                <div className="p-4 bg-white/5 rounded-lg border border-white/10 text-center">
-                  <div className="text-sm text-gray-400 mb-1">Minimum</div>
-                  <div className="text-2xl">${(salaryEstimate.min / 1000).toFixed(0)}k</div>
-                </div>
-                <div className="p-4 bg-green-500/20 rounded-lg border border-green-500/30 text-center">
-                  <div className="text-sm text-gray-400 mb-1">Median</div>
-                  <div className="text-2xl text-green-400">${(salaryEstimate.median / 1000).toFixed(0)}k</div>
-                </div>
-                <div className="p-4 bg-white/5 rounded-lg border border-white/10 text-center">
-                  <div className="text-sm text-gray-400 mb-1">Maximum</div>
-                  <div className="text-2xl">${(salaryEstimate.max / 1000).toFixed(0)}k</div>
-                </div>
-              </div>
-
-              <div>
-                <ResponsiveContainer width="100%" height={200}>
-                  <BarChart data={[
-                    { label: 'Min', value: salaryEstimate.min },
-                    { label: '25th', value: salaryEstimate.percentile25 },
-                    { label: 'Median', value: salaryEstimate.median },
-                    { label: '75th', value: salaryEstimate.percentile75 },
-                    { label: 'Max', value: salaryEstimate.max }
-                  ]}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-                    <XAxis dataKey="label" stroke="#94a3b8" />
-                    <YAxis stroke="#94a3b8" />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#1a1a1a',
-                        border: '1px solid #ffffff20',
-                        borderRadius: '8px'
-                      }}
-                      formatter={(value: number) => `$${(value / 1000).toFixed(0)}k`}
-                    />
-                    <Bar dataKey="value" fill="#10b981" radius={[8, 8, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-
-              <div>
-                <h4 className="text-sm text-gray-400 mb-3">Factors Considered</h4>
-                <ul className="space-y-2">
-                  {salaryEstimate.factors.map((factor: string, idx: number) => (
-                    <li key={idx} className="flex items-start gap-2 text-sm text-gray-300">
-                      <div className="w-1.5 h-1.5 bg-green-400 rounded-full mt-1.5" />
-                      {factor}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      {/* Interview Prep Modal */}
-      <Dialog open={interviewModalOpen} onOpenChange={setInterviewModalOpen}>
-        <DialogContent className="bg-black border-white/20 text-white max-w-3xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">Interview Preparation for {selectedJob?.title}</DialogTitle>
-          </DialogHeader>
-          {modalLoading ? (
-            <div className="flex justify-center py-12">
-              <div className="w-12 h-12 border-4 border-purple-500 border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : interviewQuestions ? (
-            <div className="space-y-6">
-              {interviewQuestions.questions.map((q: any, idx: number) => (
-                <div key={idx} className="p-4 bg-white/5 rounded-lg border border-white/10">
-                  <div className="mb-3">
-                    <span className="text-purple-400 mr-2">Q{idx + 1}:</span>
-                    {q.question}
-                  </div>
-                  <div className="pl-6 text-sm text-gray-300 leading-relaxed">
-                    <span className="text-green-400 mr-2">A:</span>
-                    {q.answer}
-                  </div>
-                </div>
-              ))}
-              <Button
-                onClick={downloadInterviewPrep}
-                className="w-full bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600"
-              >
-                <Download className="w-4 h-4 mr-2" />
-                Download as PDF
-              </Button>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-    </div>
+      {chosen && <ToolDialog {...chosen} open={open} onClose={() => setOpen(false)} />}
+    </>
   );
 };
 

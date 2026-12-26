@@ -1,474 +1,213 @@
-import React, { useState } from 'react';
-import { motion } from 'motion/react';
-import { Plus, Filter, Edit2, Trash2 } from 'lucide-react';
-import { Button } from '../components/ui/button';
-import { Card } from '../components/ui/card';
-import { Badge } from '../components/ui/badge';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Textarea } from '../components/ui/textarea';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
-import { useEffect } from 'react';
+import { Dialog } from '../components/Dialog';
+import { Loader } from '../components/Loader';
+import { PageHead } from '../components/PageHead';
+import { Tiles } from '../components/Tiles';
+import { Trouble } from '../components/Trouble';
+import { api } from '../lib/api';
+import { shortDate, today } from '../lib/format';
+import { readEntries, readText } from '../lib/read';
+import { useAgent } from '../lib/useAgent';
+import { Model } from '../three/Model';
+import { Bars3D, MAIN } from '../three/charts/charts';
 
-const USER_ID = 'demo-user-123-0000-0000-000000000001';
-type JobStatus = 'applied' | 'interviewing' | 'rejected' | 'accepted';
+const STATUSES = [
+  { value: 'applied', label: 'Applied', model: 'plane', accent: '#6cbdd0' },
+  { value: 'interviewing', label: 'Interviewing', model: 'talk', accent: '#6cc3a2' },
+  { value: 'rejected', label: 'Rejected', model: 'puzzle', accent: '#e58496' },
+  { value: 'accepted', label: 'Accepted', model: 'trophy', accent: '#e2b865' },
+] as const;
+type Status = (typeof STATUSES)[number]['value'];
 
-interface JobApplication {
+interface Application {
   id: string;
   company: string;
   position: string;
-  status: JobStatus;
-  appliedDate: string;
+  status: Status;
+  applied_date: string;
   notes: string;
 }
+type Draft = Omit<Application, 'id'> & { id?: string };
+
+const readApplications = (answer: unknown): Application[] => {
+  if (!Array.isArray(answer)) throw new Error('The answer is no list');
+  return readEntries(answer, 'id', ({ id, company, position, status, applied_date, notes }) => ({
+    id: readText(id), company: readText(company), position: readText(position), status: readText(status) as Status, applied_date: readText(applied_date), notes: readText(notes),
+  })).filter(({ id }) => id);
+};
+
+const COUNT = [{ name: 'Applications', color: MAIN }];
+const labelOf = (status: Status) => STATUSES.find(({ value }) => value === status)?.label ?? status;
+
+const EditForm = ({ start, saving, onSave }: { start: Draft; saving: boolean; onSave: (draft: Draft) => void }) => {
+  const [draft, setDraft] = useState(start);
+  const change = (part: Partial<Draft>) => setDraft((before) => ({ ...before, ...part }));
+
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    onSave({ ...draft, company: draft.company.trim(), position: draft.position.trim() });
+  };
+
+  return (
+    <form className="form" onSubmit={save}>
+      {!draft.id && (
+        <div className="form__pair">
+          <div className="field"><label htmlFor="company">Company</label><input id="company" className="input" required value={draft.company} onChange={(event) => change({ company: event.target.value })} /></div>
+          <div className="field"><label htmlFor="position">Position</label><input id="position" className="input" required value={draft.position} onChange={(event) => change({ position: event.target.value })} /></div>
+        </div>
+      )}
+      <Tiles label="Status" showLabel name="status" options={STATUSES} value={draft.status} onChange={(status) => change({ status })} />
+      {!draft.id && (
+        <div className="field"><label htmlFor="date">Applied on</label><input id="date" className="input" type="date" required value={draft.applied_date} onChange={(event) => change({ applied_date: event.target.value })} /></div>
+      )}
+      <div className="field"><label htmlFor="notes">Notes</label><textarea id="notes" className="input" value={draft.notes} onChange={(event) => change({ notes: event.target.value })} /></div>
+      <button type="submit" className="button button--wide" disabled={saving}>{saving ? 'Saving…' : draft.id ? 'Save changes' : 'Add application'}</button>
+    </form>
+  );
+};
 
 const JobTracker = () => {
-  const [filter, setFilter] = useState<JobStatus | 'all'>('all');
-  const [addModalOpen, setAddModalOpen] = useState(false);
-  const [editModalOpen, setEditModalOpen] = useState(false);
-  const [selectedJob, setSelectedJob] = useState<JobApplication | null>(null);
-  
-  const [jobs, setJobs] = useState<JobApplication[]>([]);
+  const { state, problem, run } = useAgent<Application[]>();
+  const [jobs, setJobs] = useState<Application[]>([]);
+  const [filter, setFilter] = useState<Status | 'all'>('all');
+  const [dialog, setDialog] = useState<'edit' | 'delete' | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const opened = useRef(0); // Counts the dialogs, so that a late answer does not close the next one.
 
-  const [newJob, setNewJob] = useState({
-    company: '',
-    position: '',
-    status: 'applied' as JobStatus,
-    appliedDate: new Date().toISOString().split('T')[0],
-    notes: ''
-  });
-  useEffect(() => {
-  const fetchJobs = async () => {
+  const load = async () => {
+    const list = await run(async () => readApplications(await api('/tracker/jobs')));
+    if (list) setJobs(list);
+  };
+  useEffect(() => { void load(); }, []);
+
+  const count = (status: Status) => jobs.filter((job) => job.status === status).length;
+  // Until the list is there, the numbers are unknown and not zero.
+  const known = state === 'done';
+  const options = [
+    { value: 'all', label: 'All', model: 'cabinet', accent: '#6cbdd0', count: known ? jobs.length : '–' } as const,
+    ...STATUSES.map((status) => ({ ...status, count: known ? count(status.value) : '–' })),
+  ];
+  const chart = useMemo(() => STATUSES.map(({ value, label }) => ({ label, values: [count(value)] })), [jobs]);
+  const shown = filter === 'all' ? jobs : jobs.filter((job) => job.status === filter);
+
+  const openDialog = (next: 'edit' | 'delete', job: Draft) => {
+    opened.current++;
+    setDraft(job);
+    setSaving(false);
+    setDialog(next);
+  };
+
+  /** Sends a change and closes the dialog. The buttons wait until it is closed, so that a double click changes nothing twice. */
+  const send = async (request: () => Promise<void>, failed: string) => {
+    const mine = opened.current;
+    setSaving(true);
     try {
-      const res = await fetch(
-        `http://localhost:8000/tracker/jobs?user_id=${USER_ID}`
-      );
-
-      if (!res.ok) throw new Error('Failed to fetch jobs');
-
-      const data = await res.json();
-
-      setJobs(
-        data.map((job: any) => ({
-          id: job.id,
-          company: job.company,
-          position: job.position,
-          status: job.status,
-          appliedDate: job.applied_date,
-          notes: job.notes || ''
-        }))
-      );
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to load job applications');
+      await request();
+      if (mine === opened.current) setDialog(null);
+    } catch (error) {
+      console.error(error);
+      toast.error(failed);
+      if (mine === opened.current) setSaving(false);
     }
   };
 
-  fetchJobs();
-}, []);
+  const save = (next: Draft) => send(async () => {
+    if (next.id) {
+      await api(`/tracker/jobs/${next.id}`, { method: 'PUT', json: { status: next.status, notes: next.notes } });
+      setJobs((before) => before.map((job) => (job.id === next.id ? (next as Application) : job)));
+      toast.success('Your changes are saved.');
+    } else {
+      const { id } = await api<{ id: string }>('/tracker/jobs', { json: next });
+      setJobs((before) => [{ ...next, id }, ...before]);
+      toast.success('Your application is on the list.');
+    }
+  }, 'Saving did not work. Please try again.');
 
-  const statusColors = {
-    applied: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
-    interviewing: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30',
-    rejected: 'bg-red-500/20 text-red-300 border-red-500/30',
-    accepted: 'bg-green-500/20 text-green-300 border-green-500/30',
-  };
-
-  const filteredJobs = filter === 'all' 
-    ? jobs 
-    : jobs.filter(job => job.status === filter);
-
-  const statusCounts = {
-    all: jobs.length,
-    applied: jobs.filter(j => j.status === 'applied').length,
-    interviewing: jobs.filter(j => j.status === 'interviewing').length,
-    rejected: jobs.filter(j => j.status === 'rejected').length,
-    accepted: jobs.filter(j => j.status === 'accepted').length,
-  };
-
-  const chartData = [
-    { status: 'Applied', count: statusCounts.applied },
-    { status: 'Interviewing', count: statusCounts.interviewing },
-    { status: 'Rejected', count: statusCounts.rejected },
-    { status: 'Accepted', count: statusCounts.accepted },
-  ];
-
-  const handleAddJob = async () => {
-  if (!newJob.company || !newJob.position) {
-    toast.error('Please fill in all required fields');
-    return;
-  }
-
-  try {
-    const res = await fetch(`http://localhost:8000/tracker/jobs`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        user_id: USER_ID,
-        company: newJob.company,
-        position: newJob.position,
-        status: newJob.status,
-        applied_date: newJob.appliedDate,
-        notes: newJob.notes
-      })
-    });
-
-    const data = await res.json();
-
-    setJobs([
-      {
-        id: data.id,
-        ...newJob
-      },
-      ...jobs
-    ]);
-
-    setAddModalOpen(false);
-    toast.success('Job application added!');
-  } catch (err) {
-    console.error(err);
-    toast.error('Failed to add job');
-  }
-};
-
-
-  const handleEditJob = async () => {
-  if (!selectedJob) return;
-
-  try {
-    await fetch(
-      `http://localhost:8000/tracker/jobs/${selectedJob.id}`,
-      {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: selectedJob.status,
-          notes: selectedJob.notes
-        })
-      }
-    );
-
-    setJobs(
-      jobs.map(job =>
-        job.id === selectedJob.id ? selectedJob : job
-      )
-    );
-
-    setEditModalOpen(false);
-    setSelectedJob(null);
-    toast.success('Job application updated!');
-  } catch (err) {
-    console.error(err);
-    toast.error('Update failed');
-  }
-};
-
-
-  const handleDeleteJob = async (id: string) => {
-  try {
-    await fetch(`http://localhost:8000/tracker/jobs/${id}`, {
-      method: 'DELETE'
-    });
-
-    setJobs(jobs.filter(job => job.id !== id));
-    toast.success('Job application deleted!');
-  } catch (err) {
-    console.error(err);
-    toast.error('Delete failed');
-  }
-};
-
+  const remove = ({ id }: Draft) => send(async () => {
+    await api(`/tracker/jobs/${id}`, { method: 'DELETE' });
+    setJobs((before) => before.filter((job) => job.id !== id));
+    toast.success('The application is deleted.');
+  }, 'Deleting did not work. Please try again.');
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-      >
-        <div>
-          <h1 className="text-4xl mb-2">Job Tracker Agent</h1>
-          <p className="text-xl text-gray-400">
-            Track and manage your job applications
-          </p>
-        </div>
-        <Button
-          onClick={() => setAddModalOpen(true)}
-          className="bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
-        >
-          <Plus className="w-5 h-5 mr-2" />
-          Add Application
-        </Button>
-      </motion.div>
+    <>
+      <PageHead title="Job Tracker">Every application in one place, from the first click to the signed contract.</PageHead>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {[
-          { label: 'All', value: statusCounts.all, filter: 'all' as const },
-          { label: 'Applied', value: statusCounts.applied, filter: 'applied' as const },
-          { label: 'Interviewing', value: statusCounts.interviewing, filter: 'interviewing' as const },
-          { label: 'Rejected', value: statusCounts.rejected, filter: 'rejected' as const },
-          { label: 'Accepted', value: statusCounts.accepted, filter: 'accepted' as const },
-        ].map((stat, idx) => (
-          <motion.div
-            key={stat.filter}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 * idx }}
-          >
-            <Card
-              onClick={() => setFilter(stat.filter)}
-              className={`p-4 cursor-pointer transition-all ${
-                filter === stat.filter
-                  ? 'bg-blue-500/20 border-blue-500/30'
-                  : 'bg-white/5 border-white/10 hover:border-white/20'
-              }`}
-            >
-              <div className="text-sm text-gray-400 mb-1">{stat.label}</div>
-              <div className="text-2xl">{stat.value}</div>
-            </Card>
-          </motion.div>
-        ))}
+      <div className="rise" style={{ '--i': 4 } as React.CSSProperties}>
+        <Tiles label="Show applications" name="filter" options={options} value={filter} onChange={setFilter} />
       </div>
 
-      {/* Chart */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-      >
-        <Card className="bg-white/5 backdrop-blur-sm border-white/10 p-6">
-          <h3 className="text-xl mb-6">Application Status Overview</h3>
-          <ResponsiveContainer width="100%" height={250}>
-            <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#ffffff10" />
-              <XAxis dataKey="status" stroke="#94a3b8" />
-              <YAxis stroke="#94a3b8" />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#1a1a1a',
-                  border: '1px solid #ffffff20',
-                  borderRadius: '8px',
-                  color: '#fff'
-                }}
-              />
-              <Bar dataKey="count" fill="#8b5cf6" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </Card>
-      </motion.div>
-
-      {/* Table */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-      >
-        <Card className="bg-white/5 backdrop-blur-sm border-white/10 overflow-hidden">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-white/10 hover:bg-transparent">
-                  <TableHead className="text-gray-400">Company</TableHead>
-                  <TableHead className="text-gray-400">Position</TableHead>
-                  <TableHead className="text-gray-400">Status</TableHead>
-                  <TableHead className="text-gray-400">Applied Date</TableHead>
-                  <TableHead className="text-gray-400">Notes</TableHead>
-                  <TableHead className="text-gray-400 text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredJobs.map((job) => (
-                  <TableRow key={job.id} className="border-white/10 hover:bg-white/5">
-                    <TableCell className="font-medium">{job.company}</TableCell>
-                    <TableCell>{job.position}</TableCell>
-                    <TableCell>
-                      <Badge className={statusColors[job.status]}>
-                        {job.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{new Date(job.appliedDate).toLocaleDateString()}</TableCell>
-                    <TableCell className="max-w-xs truncate">{job.notes}</TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-2">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setSelectedJob(job);
-                            setEditModalOpen(true);
-                          }}
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => handleDeleteJob(job.id)}
-                          className="text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
+      <div className="columns columns--wide-left tracker rise" data-state={state} style={{ '--i': 5 } as React.CSSProperties}>
+        <section className="panel tracker__list" aria-labelledby="applications" aria-busy={state === 'busy'}>
+          <header>
+            <h2 id="applications">{filter === 'all' ? 'All applications' : labelOf(filter)}</h2>
+            <button type="button" className="button button--small" aria-label="Add application" onClick={() => openDialog('edit', { company: '', position: '', status: 'applied', applied_date: today(), notes: '' })}><Plus /> <b>Add<span> application</span></b></button>
+          </header>
+          {state === 'busy' && <Loader>Opening the drawers…</Loader>}
+          {state === 'failed' && <Trouble onRetry={() => void load()}>{problem ?? 'Your applications could not be loaded.'}</Trouble>}
+          {known && shown.length === 0 && (
+            <div className="nothing">
+              <Model name="cabinet" accent="#6cbdd0" size={130} alive />
+              <p>{jobs.length ? 'No application has this status.' : 'Nothing here yet. Add your first application.'}</p>
+            </div>
+          )}
+          {known && shown.length > 0 && (
+            <table>
+              <thead><tr><th scope="col">Application</th><th scope="col">Status</th><th scope="col">Applied</th><th scope="col"><span className="unseen">Actions</span></th></tr></thead>
+              <tbody>
+                {shown.map((job) => (
+                  <tr key={job.id}>
+                    <th scope="row"><strong>{job.position}</strong>{job.company}{job.notes && <small>{job.notes}</small>}</th>
+                    <td><span className="mark" data-mark={job.status}>{labelOf(job.status)}</span></td>
+                    <td>{shortDate(job.applied_date)}</td>
+                    <td>
+                      <button type="button" className="side__icon" title="Edit" aria-label={`Edit ${job.position}, ${job.company}`} onClick={() => openDialog('edit', job)}><Pencil /></button>
+                      <button type="button" className="side__icon" title="Delete" aria-label={`Delete ${job.position}, ${job.company}`} onClick={() => openDialog('delete', job)}><Trash2 /></button>
+                    </td>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          </div>
-          {filteredJobs.length === 0 && (
-            <div className="text-center py-12 text-gray-400">
-              No applications found with this status
-            </div>
+              </tbody>
+            </table>
           )}
-        </Card>
-      </motion.div>
+        </section>
+        {known && (
+          <section className="panel rise" style={{ '--i': 0 } as React.CSSProperties}>
+            <Bars3D title="Where they stand" note="Applications by status" data={chart} series={COUNT} first="Status" height={300} />
+          </section>
+        )}
+      </div>
 
-      {/* Add Job Modal */}
-      <Dialog open={addModalOpen} onOpenChange={setAddModalOpen}>
-        <DialogContent className="bg-black border-white/20 text-white">
-          <DialogHeader>
-            <DialogTitle>Add Job Application</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="company">Company</Label>
-              <Input
-                id="company"
-                value={newJob.company}
-                onChange={(e) => setNewJob({ ...newJob, company: e.target.value })}
-                className="bg-white/5 border-white/10 text-white"
-              />
-            </div>
-            <div>
-              <Label htmlFor="position">Position</Label>
-              <Input
-                id="position"
-                value={newJob.position}
-                onChange={(e) => setNewJob({ ...newJob, position: e.target.value })}
-                className="bg-white/5 border-white/10 text-white"
-              />
-            </div>
-            <div>
-              <Label htmlFor="status">Status</Label>
-              <Select value={newJob.status} onValueChange={(value: JobStatus) => setNewJob({ ...newJob, status: value })}>
-                <SelectTrigger className="bg-white/5 border-white/10 text-white">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="bg-black border-white/20">
-                  <SelectItem value="applied">Applied</SelectItem>
-                  <SelectItem value="interviewing">Interviewing</SelectItem>
-                  <SelectItem value="rejected">Rejected</SelectItem>
-                  <SelectItem value="accepted">Accepted</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
-              <Label htmlFor="appliedDate">Applied Date</Label>
-              <Input
-                id="appliedDate"
-                type="date"
-                value={newJob.appliedDate}
-                onChange={(e) => setNewJob({ ...newJob, appliedDate: e.target.value })}
-                className="bg-white/5 border-white/10 text-white"
-              />
-            </div>
-            <div>
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea
-                id="notes"
-                value={newJob.notes}
-                onChange={(e) => setNewJob({ ...newJob, notes: e.target.value })}
-                className="bg-white/5 border-white/10 text-white"
-                rows={3}
-              />
-            </div>
-            <Button
-              onClick={handleAddJob}
-              className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
-            >
-              Add Application
-            </Button>
+      {draft && (
+        <Dialog
+          open={dialog === 'edit'}
+          onClose={() => setDialog(null)}
+          title={draft.id ? draft.position : 'New application'}
+          note={draft.id ? `${draft.company}, applied on ${shortDate(draft.applied_date)}` : 'Where did you apply?'}
+          model="cabinet"
+          accent="#6cbdd0"
+        >
+          <EditForm key={draft.id ?? 'new'} start={draft} saving={saving} onSave={(next) => void save(next)} />
+        </Dialog>
+      )}
+      {draft && (
+        <Dialog
+          open={dialog === 'delete'}
+          onClose={() => setDialog(null)}
+          title="Delete this application?"
+          note={`${draft.position}, ${draft.company}. You cannot undo this.`}
+          model="alert"
+          accent="#e58496"
+        >
+          <div className="buttons">
+            <button type="button" className="button" disabled={saving} onClick={() => void remove(draft)}>Delete</button>
+            <button type="button" className="button button--quiet" onClick={() => setDialog(null)}>Keep it</button>
           </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Job Modal */}
-      <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
-        <DialogContent className="bg-black border-white/20 text-white">
-          <DialogHeader>
-            <DialogTitle>Edit Job Application</DialogTitle>
-          </DialogHeader>
-          {selectedJob && (
-            <div className="space-y-4">
-              <div>
-                <Label htmlFor="edit-company">Company</Label>
-                <Input
-                  id="edit-company"
-                  value={selectedJob.company}
-                  onChange={(e) => setSelectedJob({ ...selectedJob, company: e.target.value })}
-                  className="bg-white/5 border-white/10 text-white"
-                />
-              </div>
-              <div>
-                <Label htmlFor="edit-position">Position</Label>
-                <Input
-                  id="edit-position"
-                  value={selectedJob.position}
-                  onChange={(e) => setSelectedJob({ ...selectedJob, position: e.target.value })}
-                  className="bg-white/5 border-white/10 text-white"
-                />
-              </div>
-              <div>
-                <Label htmlFor="edit-status">Status</Label>
-                <Select value={selectedJob.status} onValueChange={(value: JobStatus) => setSelectedJob({ ...selectedJob, status: value })}>
-                  <SelectTrigger className="bg-white/5 border-white/10 text-white">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="bg-black border-white/20">
-                    <SelectItem value="applied">Applied</SelectItem>
-                    <SelectItem value="interviewing">Interviewing</SelectItem>
-                    <SelectItem value="rejected">Rejected</SelectItem>
-                    <SelectItem value="accepted">Accepted</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label htmlFor="edit-appliedDate">Applied Date</Label>
-                <Input
-                  id="edit-appliedDate"
-                  type="date"
-                  value={selectedJob.appliedDate}
-                  onChange={(e) => setSelectedJob({ ...selectedJob, appliedDate: e.target.value })}
-                  className="bg-white/5 border-white/10 text-white"
-                />
-              </div>
-              <div>
-                <Label htmlFor="edit-notes">Notes</Label>
-                <Textarea
-                  id="edit-notes"
-                  value={selectedJob.notes}
-                  onChange={(e) => setSelectedJob({ ...selectedJob, notes: e.target.value })}
-                  className="bg-white/5 border-white/10 text-white"
-                  rows={3}
-                />
-              </div>
-              <Button
-                onClick={handleEditJob}
-                className="w-full bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700"
-              >
-                Update Application
-              </Button>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+        </Dialog>
+      )}
+    </>
   );
 };
 

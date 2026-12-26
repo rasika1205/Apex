@@ -1,0 +1,59 @@
+.chart { display: flex; flex-direction: column; margin: 0; min-width: 0; height: 100%; }
+.chart__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.875rem; }
+.chart__head p { margin-top: 0.25rem; color: var(--ink-dim); font-size: 0.93rem; }
+.chart__switch { flex: none; margin: -0.375rem -0.5rem 0 0; padding: 0.4375rem 0.75rem; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--ink-dim); font-size: 0.86rem; font-weight: 520; cursor: pointer; transition: border-color 0.25s, color 0.25s; }
+.chart__switch:hover { border-color: var(--line-strong); color: var(--ink); }
+
+.chart__legend { display: flex; flex-wrap: wrap; gap: 0.375rem 1.25rem; margin-bottom: 0.625rem; color: var(--ink-soft); font-size: 0.89rem; }
+.chart__legend li { display: flex; align-items: center; gap: 0.5rem; }
+.chart__legend i, .chart__range i { width: 0.6875rem; height: 0.6875rem; border-radius: 0.1875rem; }
+
+.chart__plot { position: relative; flex: none; margin-block: auto; border-radius: 0.625rem; touch-action: pan-y; }
+.chart__plot[data-along='y'] { margin-top: 0; }
+.chart__plot:focus-visible { outline-offset: 0.7rem; }
+.chart__plot > svg { position: absolute; inset: 0; overflow: visible; }
+.chart__plot > canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.chart__plot line { stroke: rgb(var(--tint) / 0.1); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.chart__plot .chart__cross { stroke: rgb(var(--tint) / 0.5); }
+.chart__ring { fill: none; stroke: rgb(var(--tint) / 0.22); vector-effect: non-scaling-stroke; }
+
+.chart__label { position: absolute; transform: translate(-50%, -50%); color: var(--ink-dim); font-size: 0.82rem; line-height: 1; white-space: nowrap; pointer-events: none; }
+.chart__label--tick { transform: translate(-100%, -50%); }
+.chart__label--value { color: var(--ink); font-size: 0.94rem; font-weight: 580; transition: opacity 0.5s 0.55s; }
+.chart__plot:not([data-seen]) .chart__label--value { opacity: 0; }
+.chart__label--row { transform: none; max-width: 100%; overflow: hidden; color: var(--ink); font-size: 0.94rem; font-weight: 520; line-height: 1.3; text-overflow: ellipsis; }
+.chart__label--row ~ .chart__label--tick { transform: translate(0, -50%); color: var(--ink); font-weight: 580; }
+.chart__label--big { color: var(--ink); font-size: 1.3rem; font-weight: 540; letter-spacing: -0.03em; }
+
+.chart__dot { position: absolute; width: 0.75rem; height: 0.75rem; border: 2px solid var(--ground); border-radius: 50%; box-sizing: content-box; transform: translate(-50%, -50%); pointer-events: none; }
+.chart__tip { position: absolute; z-index: 2; display: grid; gap: 0.1875rem; min-width: 8rem; padding: 0.625rem 0.8125rem; border: 1px solid var(--line-strong); border-radius: 0.75rem; background: var(--tip); box-shadow: 0 1.125rem 2.125rem -0.75rem var(--cast); color: var(--ink-soft); font-size: 0.87rem; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: none; }
+.chart__tip b { color: var(--ink-soft); font-weight: 560; }
+.chart__tip span { display: flex; align-items: center; gap: 0.4375rem; }
+.chart__tip i { width: 0.75rem; height: 0.1875rem; border-radius: 2px; }
+.chart__tip strong { color: var(--ink); font-size: 1rem; font-weight: 580; }
+
+.chart__skill { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.chart__skill > span { position: absolute; width: max-content; max-width: 7rem; color: var(--ink-soft); font-size: 0.84rem; line-height: 1.25; transition: color 0.2s, transform 0.2s; }
+.chart__skill strong { display: block; color: var(--ink); font-size: 1.12rem; font-weight: 560; letter-spacing: -0.02em; }
+.chart__skill[data-side='right'] > span { left: 0; transform: translateY(-50%); }
+.chart__skill[data-side='left'] > span { right: 0; text-align: right; transform: translateY(-50%); }
+.chart__skill[data-side='top'] > span { left: 0; text-align: center; transform: translate(-50%, -100%); }
+.chart__skill[data-side='bottom'] > span { left: 0; text-align: center; transform: translateX(-50%); }
+.chart__skill[data-lit] > span { color: var(--ink); }
+.chart__skill[data-lit] strong { color: var(--accent); }
+[data-narrow] .chart__skill > span { max-width: 6.5rem; font-size: 0.8rem; }
+[data-narrow] .chart__skill:not(:first-of-type)[data-side='top'] > span { transform: translate(-50%, calc(-100% - 0.375rem)); }
+
+.chart__range { display: flex; flex-wrap: wrap; gap: 0.875rem 1.25rem; margin: 1.125rem 0 0; }
+.chart__range dt { display: flex; align-items: center; gap: 0.4375rem; color: var(--ink-dim); font-size: 0.86rem; }
+.chart__range dd { margin: 2px 0 0; font-weight: 560; }
+
+/* In the high contrast of Windows these colours are what the chart says. */
+@media (forced-colors: active) { :is(.chart__legend, .chart__range, .chart__tip) i, .chart__dot { forced-color-adjust: none; } }
+
+.chart__table { overflow-x: auto; }
+.chart__table table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+.chart__table th, .chart__table td { padding: 0.625rem 0.875rem 0.625rem 0; border-bottom: 1px solid var(--line); text-align: right; }
+.chart__table th:first-child { text-align: left; }
+.chart__table thead th { color: var(--ink-dim); font-size: 0.86rem; font-weight: 560; }
+.chart__table tbody th { font-weight: 560; }

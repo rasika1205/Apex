@@ -1,0 +1,165 @@
+.landing { position: relative; }
+
+/* A haze behind the text, so that it stays readable while the sky changes. */
+.landing::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: linear-gradient(90deg, rgb(var(--shade) / calc(0.76 * var(--haze))), rgb(var(--shade) / calc(0.6 * var(--haze))) 32%, rgb(var(--shade) / calc(0.24 * var(--haze))) 47%, transparent 60%); }
+.landing[data-climbing]::before { opacity: 1; }
+.landing[data-charts]::before { background: rgb(var(--shade) / 0.6); }
+
+.landing__top { position: fixed; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; gap: 1.625rem; padding: 1.125rem var(--gutter); transition: color 0.6s; }
+/* The charts pass below the top bar, so there it gets a ground of its own. */
+.landing__top::before { content: ''; position: absolute; inset: 0 0 -2.875rem; z-index: -1; background: linear-gradient(rgb(var(--shade)), rgb(var(--shade) / 0.97) 52%, transparent); opacity: 0; transition: opacity 0.5s; pointer-events: none; }
+.landing[data-climbing] .landing__top::before { opacity: 0.5; }
+.landing[data-charts] .landing__top::before { opacity: 1; }
+.landing__top .brand { margin-right: auto; }
+.landing__top nav { display: flex; align-items: center; gap: 1.625rem; }
+.landing__sign-in, .door__sign-in { padding: 0.5rem 0; font-weight: 540; text-decoration-line: underline; text-decoration-thickness: 1px; text-decoration-color: transparent; text-underline-offset: 0.375rem; transition: text-decoration-color 0.25s; }
+.landing__sign-in:hover, .door__sign-in:hover { text-decoration-color: currentColor; }
+.landing[data-morning] .landing__top { color: #1a1410; }
+.landing[data-morning] .landing__top .brand .model__flat { stroke: #1a1410; }
+
+/* What gets the focus by keyboard must not hide below the top bar. */
+.landing main :is(a, button, [tabindex='0']) { scroll-margin-block: 8.5rem 1rem; }
+
+/* ---------- First screen ---------- */
+
+.hero { position: relative; z-index: 1; display: grid; align-content: center; min-height: 100vh; min-height: 100svh; padding: 5.625rem var(--gutter) 5.25rem; }
+.hero__text { max-width: min(52rem, 52vw); }
+.hero h1 { font-size: clamp(3rem, 6.5vw, 7rem); font-weight: 520; line-height: 0.96; letter-spacing: -0.052em; }
+.hero__text > p { max-width: 29em; margin-top: 1.875rem; color: var(--lede); font-size: clamp(1.08rem, 1.4vw, 1.32rem); line-height: 1.5; letter-spacing: -0.01em; animation: rise 1.1s 0.42s var(--ease) backwards; }
+.hero__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.875rem; margin-top: 2.5rem; }
+.hero .hero__actions { animation: rise 1.1s 0.54s var(--ease) backwards; }
+
+/* On its way out it goes line by line, before it would run through the top bar. */
+.hero :is(p, .hero__actions) { transition: opacity 0.35s, transform 0.5s var(--ease); }
+.hero :is(p, .hero__actions)[data-gone]:not(:focus-within) { opacity: 0; transform: translateY(-1rem); }
+.hero .word > span { transition: transform 0.6s var(--ease); }
+.hero .word[data-gone] > span { transform: translateY(-150%) rotate(-3deg); }
+
+.hero__hint { position: absolute; left: var(--gutter); bottom: 1.875rem; display: inline-flex; align-items: center; gap: 0.875rem; padding: 0.5rem 0; border: 0; background: none; color: var(--lede); font-size: 0.93rem; cursor: pointer; animation: rise 1.1s 1s var(--ease) backwards; }
+.hero__hint i { position: relative; width: 1px; height: 2.125rem; overflow: hidden; background: rgb(var(--tint) / 0.25); }
+.hero__hint i::after { content: ''; position: absolute; inset: 0; background: var(--accent); animation: climb-line 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite; }
+@keyframes climb-line { from { transform: translateY(100%); } to { transform: translateY(-100%); } }
+
+/* ---------- One screen for each agent ---------- */
+
+.stop { position: relative; z-index: 1; height: 175vh; }
+/* After the rocket's text the engine lights up. This gives the time to watch it. */
+.stop[data-model='rocket'] { margin-bottom: 95vh; }
+.stop__text { position: sticky; top: 0; display: grid; align-content: center; justify-items: start; height: 100vh; height: 100svh; max-width: min(40rem, 42vw); margin-left: var(--gutter); }
+.stop h2, .proof__head h2, .door h2 { font-size: clamp(2.7rem, 5vw, 5.4rem); font-weight: 520; line-height: 0.98; letter-spacing: -0.048em; }
+.stop__text > p { max-width: 33.75rem; }
+.stop__number { color: var(--accent); font-variant-numeric: lining-nums; }
+/* The colours of the agents are made for the dark. */
+[data-mode='light'] .stop__number { color: color-mix(in oklab, var(--accent) 62%, #001018); }
+.stop__text > p, .proof__head > p, .door__text > p { margin-top: 1.5rem; color: var(--lede); font-size: clamp(1.05rem, 1.28vw, 1.2rem); line-height: 1.55; letter-spacing: -0.008em; }
+.stop ul { width: min(25rem, 100%); margin-top: 1.875rem; border-top: 1px solid var(--line-strong); }
+.stop li { padding: 0.75rem 0; border-bottom: 1px solid var(--line-strong); font-weight: 520; }
+
+/* The text comes and goes line by line. */
+:is(.stop, .door) :is(p, li, .hero__actions) { opacity: 0; transform: translateY(1.5rem); transition: opacity 0.4s, transform 0.5s var(--ease); }
+:is(.stop, .door) .word > span { animation: none; transform: translateY(142%) rotate(3deg); transition: transform 0.5s var(--ease); }
+:is(.stop, .door)[data-on] :is(p, li, .hero__actions) { opacity: 1; transform: none; transition: opacity 0.8s calc(0.14s + var(--i, 0) * 70ms), transform 1.1s calc(0.14s + var(--i, 0) * 70ms) var(--ease); }
+:is(.stop, .door)[data-on] .word > span { transform: none; transition: transform 1.1s calc(var(--i) * 60ms) var(--ease); }
+
+/* ---------- Real charts with sample data ---------- */
+
+.proof { position: relative; z-index: 1; padding: 14vh var(--gutter) 30vh; }
+.proof__head { max-width: 47.5rem; margin-bottom: 3.25rem; }
+.proof__head > p { max-width: 34em; }
+.proof__charts { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 1.25rem; max-width: 76.25rem; }
+.proof__charts > .panel { padding: 1.875rem; }
+.proof__charts > :first-child { display: grid; align-content: space-between; gap: 2.5rem; grid-row: span 2; }
+.proof__notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1.75rem; }
+.proof__notes h3 { margin-bottom: 0.75rem; color: var(--ink-soft); font-size: 0.95rem; font-weight: 500; }
+.proof__notes li { padding: 0.6875rem 0; border-top: 1px solid var(--line); font-weight: 520; }
+
+/* ---------- The open door ---------- */
+
+.door { position: relative; z-index: 1; display: grid; align-content: center; min-height: 100vh; min-height: 100svh; padding: 5.625rem var(--gutter); color: #1a1410; }
+.door__text { max-width: min(42rem, 44vw); }
+.door__text > p { color: #35281c; font-weight: 480; }
+.door :focus-visible, .landing[data-morning] .landing__top :focus-visible { outline-color: #1a1410; }
+.button--night, .landing[data-morning] .landing__top .button { --face: #1a1612; --lit: #35291f; --text: #faf5ec; }
+.door footer { position: absolute; left: var(--gutter); bottom: 1.75rem; font-size: 0.9rem; }
+
+/* ---------- Fine ticks on the right: where you are, and a way to jump ---------- */
+
+.climb { position: fixed; right: 1.875rem; top: 50%; z-index: 4; display: flex; flex-direction: column-reverse; color: var(--ink); transform: translateY(-50%); transition: color 0.6s; }
+.climb button { position: relative; display: flex; align-items: center; justify-content: flex-end; height: 1.6875rem; padding: 0 0 0 1rem; border: 0; background: none; color: inherit; cursor: pointer; }
+.climb i { width: 0.8125rem; height: 2px; border-radius: 1px; background: currentColor; opacity: 0.4; transition: width 0.6s var(--ease), opacity 0.3s; }
+.climb [data-reached] i { opacity: 0.95; }
+.climb button:hover i { width: 1.375rem; opacity: 1; }
+.climb [aria-current] i { width: 2.25rem; }
+.climb span { position: absolute; right: calc(100% - 0.125rem); top: 50%; padding: 0.3125rem 0.75rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--ground); color: var(--ink); font-size: 0.85rem; font-weight: 520; line-height: 1.3; white-space: nowrap; opacity: 0; translate: 0 -50%; transform: translateX(0.5rem); transition: opacity 0.2s, transform 0.35s var(--ease); pointer-events: none; }
+.climb button:hover span, .climb button:focus-visible span { opacity: 1; transform: none; }
+.landing[data-morning] .climb { color: #1a1410; }
+@media (forced-colors: active) { .climb i { background: CanvasText; } }
+@media (max-width: 56.25em) { .climb { display: none; } }
+/* There they would lie on the open door like a ruler. */
+@media (max-aspect-ratio: 3/2) { .landing[data-morning] .climb { visibility: hidden; } }
+
+/* ---------- Upright screens: stairs above, text below ---------- */
+
+@media (max-width: 56.25em) {
+  .proof__charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-aspect-ratio: 9/10) {
+  .landing::before { background: linear-gradient(transparent 34%, rgb(var(--shade) / 0.66) 54%, rgb(var(--shade) / 0.94) 72%, rgb(var(--shade) / 0.99) 84%); }
+  /* A bright haze takes more from the picture than a dark one, so it begins later. */
+  [data-mode='light'] .landing:not([data-charts], [data-morning])::before { background: linear-gradient(transparent 46%, rgb(var(--shade) / 0.62) 56%, rgb(var(--shade) / 0.9) 70%, rgb(var(--shade) / 0.97) 84%); }
+  .landing[data-charts]::before { background: rgb(var(--shade) / 0.74); }
+  .landing[data-morning]::before { opacity: 1; background: linear-gradient(transparent 38%, rgb(var(--shade-warm) / 0.7) 56%, rgb(var(--shade-warm) / 0.95) 74%, rgb(var(--shade-warm) / 0.99) 86%); }
+  .hero { align-content: start; padding-top: max(6.5rem, 13svh); }
+  .hero__text { max-width: 40rem; }
+  .hero h1 { font-size: clamp(2.9rem, 12.6vw, 6rem); }
+  .hero__text > p { margin-top: 1.25rem; }
+  .hero__actions { margin-top: 1.75rem; }
+  .hero__hint { left: auto; right: var(--gutter); bottom: 1.25rem; }
+  .stop { height: 150vh; }
+  .stop__text { align-content: end; max-width: 38.75rem; margin-right: var(--gutter); padding-bottom: 6svh; }
+  .stop h2, .proof__head h2, .door h2 { font-size: clamp(2.5rem, 10.6vw, 4.6rem); }
+  .stop__text > p, .proof__head > p, .door__text > p { margin-top: 1rem; }
+  .stop ul { margin-top: 1.125rem; }
+  .stop li { padding: 0.5625rem 0; }
+  .proof__charts > .panel { padding: 1.375rem 1.125rem; }
+  .door { align-content: end; padding-bottom: 14svh; color: var(--ink); }
+  .door__text { max-width: 38.75rem; }
+  .door__text > p { color: var(--lede); font-weight: 410; }
+  .door :focus-visible { outline-color: var(--accent); }
+  .door .button--night { --face: var(--button); --lit: var(--button-lit); --text: var(--button-text); }
+  .door footer { color: var(--ink-soft); }
+  .climb { display: none; }
+}
+
+/* Small phones: the picture needs the room more than the lists do. */
+@media (max-aspect-ratio: 9/10) and (max-height: 42em) {
+  .hero__hint, .stop ul { display: none; }
+}
+
+/* Phones held sideways, and very large text: the texts are higher than the screen, so they scroll like a normal page. */
+@media (max-height: 30em) and (min-aspect-ratio: 9/10) {
+  .landing__top { padding-block: 0.75rem; }
+  .hero { padding-block: 5rem 4.5rem; }
+  .hero h1, .stop h2, .proof__head h2, .door h2 { font-size: clamp(2rem, 5.6vw, 3rem); }
+  .hero__text > p { margin-top: 1rem; }
+  .hero__actions { margin-top: 1.375rem; }
+  .stop { height: auto; margin-bottom: 45vh; }
+  .stop__text { position: static; height: auto; min-height: 100vh; min-height: 100svh; max-width: max(42vw, 17rem); padding-block: 4.75rem 1.25rem; }
+  .stop h2 br { display: none; }
+  .stop__number { margin-right: 0.3em; }
+  .stop__text > p, .proof__head > p, .door__text > p { margin-top: 0.875rem; }
+  .stop ul { margin-top: 1rem; }
+  .stop li { padding: 0.4375rem 0; }
+}
+
+/* On phones the top bar has room for one of the two: "Sign in" on the first screen, which has the other button already, then "Create account". */
+@media (max-width: 35em) {
+  .landing__top { gap: 0.75rem; padding-block: 0.875rem; }
+  .landing:has(.hero[data-on]) .landing__top .button, .landing:not(:has(.hero[data-on])) .landing__sign-in { position: absolute; visibility: hidden; opacity: 0; }
+  .hero .button--quiet { display: none; }
+}
+/* On the smallest ones the sign of the brand has to do without its name. */
+@media (max-width: 22.25em) {
+  .landing:not(:has(.hero[data-on])) .landing__top .brand { font-size: 0; }
+}

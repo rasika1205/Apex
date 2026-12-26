@@ -1,0 +1,302 @@
+/* Colours, type and the controls that every page shares. */
+
+:root {
+  --page: #08090c;
+  --backdrop: linear-gradient(#05070b 0%, #0a121b 44%, #26313a 68%, #3f3a39 72.6%, #14181d 73.6%, #06080b 100%);
+  /* Behind text that stands on the scene: colour channels, and how thick this haze is. */
+  --shade: 8 9 12;
+  --shade-warm: 18 13 9;
+  --haze: 1;
+
+  --ink: #f6f3ed;
+  --ink-soft: #c6c2b9;
+  --ink-dim: #9b978e;
+  --ink-faint: #8b877f;
+  --lede: #d8d4cb;
+  --accent: #e9b986;
+  --glow: 233 185 134;
+
+  /* Lines and soft fills on panels. */
+  --tint: 255 246 232;
+  --line: rgb(var(--tint) / 0.1);
+  --line-strong: rgb(var(--tint) / 0.22);
+  --line-field: rgb(var(--tint) / 0.24);
+  --line-lit: rgb(var(--tint) / 0.4);
+
+  --panel: linear-gradient(180deg, rgb(28 29 33 / 0.93), rgb(16 17 20 / 0.96));
+  --rail: linear-gradient(180deg, rgb(20 21 24 / 0.94), rgb(11 12 14 / 0.97));
+  --raised: linear-gradient(180deg, #232428, #151619);
+  --chosen: linear-gradient(180deg, rgb(58 48 38 / 0.94), rgb(33 28 24 / 0.96));
+  --own: linear-gradient(180deg, #43372c, #342b24);
+  --well: #0b0c0f;
+  --ground: #17181b;
+  --tip: #26272b;
+  --float: rgb(12 13 16 / 0.62);
+  --scrim: rgb(5 5 7 / 0.74);
+  --rim: rgb(255 246 232 / 0.05);
+  --cast: rgb(0 0 0 / 0.85);
+  --sheen: rgb(255 232 202 / 0.1);
+  --sheen-edge: rgb(255 222 184 / 0.75);
+  --alarm: rgb(216 92 72 / 0.12);
+  --alarm-line: rgb(240 142 122 / 0.36);
+
+  --button: #f6f3ed;
+  --button-lit: #ffffff;
+  --button-text: #16130e;
+  --quiet: rgb(16 17 20 / 0.5);
+  --quiet-lit: rgb(46 45 46 / 0.72);
+
+  --gutter: clamp(1.25rem, 5.4vw, 5.75rem);
+  --ease: cubic-bezier(0.19, 0.76, 0.22, 1);
+  --type: 'Mona Sans Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* The same names in light mode, see src/lib/mode.ts. */
+:root[data-mode='light'] {
+  --page: #e8eff5;
+  --backdrop: linear-gradient(#3f8fd6 0%, #7db5e4 46%, #a9cfec 70%, #b4d3ea 73%, #7fb1d6 74.4%, #3d86b6 100%);
+  --shade: 214 232 247;
+  --shade-warm: 248 243 236;
+  --haze: 0.2;
+
+  --ink: #11161c;
+  --ink-soft: #39424c;
+  --ink-dim: #545e69;
+  --ink-faint: #67717c;
+  --lede: #141c25;
+  --accent: #874c19;
+  --glow: 178 108 42;
+
+  --tint: 18 34 52;
+  --line: rgb(var(--tint) / 0.12);
+  --line-field: rgb(var(--tint) / 0.42);
+  --line-lit: rgb(var(--tint) / 0.5);
+
+  --panel: linear-gradient(180deg, rgb(255 255 255 / 0.93), rgb(247 250 252 / 0.95));
+  --rail: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(243 247 250 / 0.95));
+  --raised: linear-gradient(180deg, #ffffff, #f5f8fa);
+  --chosen: linear-gradient(180deg, #fcf3e8, #f6e7d5);
+  --own: linear-gradient(180deg, #faeedf, #f4e3cf);
+  --well: #ffffff;
+  --ground: #ffffff;
+  --tip: #ffffff;
+  --float: rgb(255 255 255 / 0.7);
+  --scrim: rgb(22 36 52 / 0.42);
+  --rim: rgb(255 255 255 / 0.9);
+  --cast: rgb(24 48 74 / 0.34);
+  --sheen: rgb(255 206 140 / 0.2);
+  --sheen-edge: rgb(186 116 46 / 0.7);
+  --alarm: rgb(216 92 72 / 0.1);
+  --alarm-line: rgb(186 62 42 / 0.4);
+
+  --button: #141a21;
+  --button-lit: #2b343f;
+  --button-text: #ffffff;
+  --quiet: rgb(255 255 255 / 0.5);
+  --quiet-lit: rgb(255 255 255 / 0.85);
+  color-scheme: light;
+}
+
+html {
+  /* On large screens everything grows together. That is why sizes are in rem: 1rem is 16 pixels up to a width of about 1780. */
+  font-size: clamp(100%, min(0.9vw, 1.62vh), 200%);
+  background: var(--page);
+  color-scheme: dark;
+  scrollbar-color: rgb(var(--tint) / 0.3) transparent;
+  scrollbar-width: thin;
+}
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 410 1rem/1.6 var(--type);
+  letter-spacing: -0.004em;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root { isolation: isolate; }
+
+h1, h2, h3, h4 { margin: 0; font-weight: 560; line-height: 1.15; letter-spacing: -0.022em; text-wrap: balance; }
+h1 { font-size: clamp(2.2rem, 3.6vw, 3.35rem); font-weight: 540; line-height: 1.03; letter-spacing: -0.04em; }
+h2 { font-size: 1.28rem; }
+h3 { font-size: 1.06rem; letter-spacing: -0.014em; }
+p { margin: 0; text-wrap: pretty; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; }
+button, input, textarea { font: inherit; letter-spacing: inherit; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 0.1875rem; }
+main:focus { outline: 0; } /* It only takes the focus when a new page opens. */
+::selection { background: rgb(var(--glow) / 0.38); }
+
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- The staircase behind everything ---------- */
+
+.world { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: var(--backdrop); }
+.world__canvas { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s; }
+.world__canvas canvas { display: block; width: 100%; height: 100%; }
+.world[data-state='ready'] .world__canvas { opacity: 1; }
+.world__still { position: absolute; inset: 0; opacity: 0; transition: opacity 1.2s; }
+.world__still[data-shown] { opacity: 1; }
+/* The stairs stand at 70 % of the width, in the picture as on the screen. So picture and scene match on every wide screen. */
+.world__still img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; opacity: 0; transition: opacity 0.6s; }
+.world__still img[data-there] { opacity: 1; }
+.world__still ~ .world__canvas { transition-duration: 0.5s; }
+/* In the app they step aside for the text. The menu covers the left edge of the picture then. */
+.world__still[data-place='app'] img { translate: 16% 0; }
+@media (max-width: 63.9375em) { .world__still[data-place='app'] img { scale: 1.32; } }
+/* On upright screens the picture is larger than the screen: 1.5 times as high, with the middle of the stairs at 80 % of that. */
+@media (max-aspect-ratio: 9/10) {
+  .world__still:not([data-name='door']) img { position: absolute; left: var(--across, 50%); width: auto; max-width: none; height: 150%; transform-origin: 50% 80%; translate: -50% calc(var(--middle) / 1.5 - 80%); scale: var(--size); }
+  .world__still[data-place='climb'] img { --middle: 42%; --size: 1; }
+  .world__still[data-place='app'] img { --across: 66%; --middle: 36%; --size: 1.32; }
+  .world[data-state='flat'] .world__still img { transition: opacity 0.6s, translate 1.2s var(--ease), scale 1.2s var(--ease); }
+}
+.world::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 0.9s; pointer-events: none; }
+
+/* ---------- Small 3D objects ---------- */
+
+.model { position: relative; display: inline-grid; flex: none; place-items: center; }
+.model canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
+.model[data-drawn] canvas { opacity: 1; animation: model-in 0.7s var(--ease); }
+/* The flat icon waits a moment, because most 3D objects are there before anybody would see it. */
+.model__flat { width: 52%; height: 52%; stroke-width: 1.6; animation: flat-in 0.3s 0.15s both; }
+/* The colours of the objects are made for the dark. */
+[data-mode='light'] .model__flat { color: color-mix(in oklab, currentColor 58%, #0c1420); }
+.model__flat--turning { animation: flat-in 0.3s 0.15s both, turn 1.1s linear infinite; }
+@keyframes flat-in { from { opacity: 0; } }
+@keyframes model-in { from { opacity: 0; transform: scale(0.86); } }
+@keyframes turn { to { transform: rotate(1turn); } }
+
+/* ---------- Buttons ---------- */
+
+.brand { display: inline-flex; align-items: center; gap: 0.5625rem; color: inherit; font-size: 1.3rem; font-weight: 600; letter-spacing: -0.035em; text-decoration: none; }
+
+.button {
+  --face: var(--button);
+  --lit: var(--button-lit);
+  --text: var(--button-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  min-height: 3.125rem;
+  padding: 0 1.5625rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--face);
+  box-shadow: 0 1.125rem 2.25rem -1.125rem var(--cast);
+  color: var(--text);
+  font-weight: 560;
+  line-height: 1.1;
+  letter-spacing: -0.012em;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: transform 0.45s var(--ease), background 0.25s, border-color 0.25s, color 0.25s, opacity 0.25s;
+}
+.button:hover { background: var(--lit); transform: translateY(-2px); }
+.button:active { transform: scale(0.98); transition-duration: 0.09s; }
+.button:disabled { --face: rgb(var(--tint) / 0.1); --lit: var(--face); --text: var(--ink-dim); border-color: var(--line); box-shadow: none; cursor: default; transform: none; }
+.button--quiet { --face: var(--quiet); --lit: var(--quiet-lit); --text: var(--ink); border-color: var(--line-strong); box-shadow: none; }
+.button--quiet:hover { border-color: var(--line-lit); }
+.button--small { min-height: 2.5rem; padding: 0 1.0625rem; font-size: 0.93rem; white-space: nowrap; }
+.button--wide { width: 100%; }
+.button--square { width: 2.5rem; padding: 0; }
+.button b { font-weight: inherit; }
+.button svg { flex: none; width: 1.125rem; height: 1.125rem; stroke-width: 1.8; }
+.lucide-arrow-right, .lucide-arrow-up-right { transition: translate 0.45s var(--ease); }
+:is(a, button):hover > .lucide-arrow-right { translate: 0.25rem 0; }
+:is(a, button):hover > .lucide-arrow-up-right { translate: 2px -2px; }
+
+/* Between light and dark. While the page changes, the button itself stays in front and turns. */
+.mode { display: grid; flex: none; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: var(--float); color: var(--ink); backdrop-filter: blur(0.5rem); cursor: pointer; transition: background 0.25s, border-color 0.25s; view-transition-name: mode; }
+.mode:hover { border-color: var(--line-lit); background: var(--quiet-lit); }
+[data-mode] .mode .model__flat { color: var(--ink); }
+::view-transition-group(mode) { z-index: 2; }
+::view-transition-old(mode) { display: none; }
+::view-transition-new(mode) { animation: none; }
+
+/* Written out, because Safari does not know the short form. */
+.link { color: var(--ink); font-weight: 540; text-decoration-line: underline; text-decoration-thickness: 1px; text-decoration-color: rgb(var(--glow) / 0.7); text-underline-offset: 0.3125rem; transition: text-decoration-color 0.25s; }
+.link:hover { text-decoration-color: var(--ink); }
+
+/* ---------- Panels and fields ---------- */
+
+.panel {
+  position: relative;
+  padding: 1.625rem;
+  border: 1px solid var(--line);
+  border-radius: 1.125rem;
+  background: var(--panel);
+  box-shadow: inset 0 1px 0 var(--rim), 0 2.5rem 3.75rem -3rem var(--cast);
+}
+
+.field { display: grid; gap: 0.5625rem; }
+.field > label, .field__label { font-size: 0.93rem; font-weight: 540; }
+.field__hint { color: var(--ink-dim); font-size: 0.88rem; }
+
+.input {
+  width: 100%;
+  min-height: 3.25rem;
+  padding: 0 1.0625rem;
+  border: 1px solid var(--line-field);
+  border-radius: 0.75rem;
+  background: var(--well);
+  color: var(--ink);
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+.input::placeholder { color: var(--ink-faint); opacity: 1; }
+.input:hover { border-color: var(--line-lit); }
+.input:focus-visible { border-color: var(--accent); outline: 2px solid transparent; box-shadow: 0 0 0 0.25rem rgb(var(--glow) / 0.2); }
+.input:autofill { box-shadow: inset 0 0 0 3.75rem var(--well); -webkit-text-fill-color: var(--ink); }
+/* The browser's own calendar icon follows the system's theme, not the page's, and can be white on white. */
+.input::-webkit-calendar-picker-indicator { box-sizing: border-box; width: 1.25rem; height: 1.25rem; padding: 0; background: var(--ink-soft); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2v4M16 2v4M3 10h18'/%3E%3Crect width='18' height='18' x='3' y='4' rx='2'/%3E%3C/svg%3E") center / contain no-repeat; cursor: pointer; }
+textarea.input { display: block; min-height: 9.375rem; padding: 0.9375rem 1.0625rem; line-height: 1.6; resize: vertical; }
+
+/* ---------- Messages ---------- */
+
+.notice { display: flex; align-items: center; gap: 0.875rem; padding: 0.6875rem 1.125rem 0.6875rem 0.75rem; border: 1px solid var(--alarm-line); border-radius: 0.875rem; background: var(--alarm); font-size: 0.95rem; line-height: 1.5; }
+.notice--plain { border-color: var(--line); background: rgb(var(--tint) / 0.05); }
+
+.loader { display: grid; place-items: center; gap: 0.5rem; padding: 2.5rem 1.25rem; color: var(--ink-soft); text-align: center; }
+.trouble, .nothing { display: grid; place-items: center; gap: 0.875rem; padding: 2.125rem 1.25rem; color: var(--ink-soft); text-align: center; }
+.trouble p, .nothing p { max-width: 30em; }
+.source { margin: 1.5rem 0 0; color: var(--ink-soft); font-size: 0.875rem; text-align: center; }
+
+/* In the place of a page that has failed. */
+.rescue { display: grid; place-items: center; min-height: 100vh; min-height: 100svh; padding: 1.25rem; }
+.rescue .panel { width: min(28.5rem, 100%); }
+
+[data-sonner-toaster] { font-family: var(--type) !important; }
+/* The library adds its own styles later, so these have to be stronger, not only last. */
+[data-sonner-toast][data-styled].toast { gap: 0.875rem; padding: 0.75rem 1.25rem 0.75rem 0.8125rem; border: 1px solid var(--line-strong); border-radius: 1rem; background: var(--raised); box-shadow: 0 1.875rem 3.125rem -1.25rem var(--cast); color: var(--ink); font-size: 0.95rem; }
+[data-sonner-toast][data-styled].toast [data-icon] { width: 2.375rem; height: 2.375rem; margin: 0; }
+[data-sonner-toast][data-styled].toast [data-title] { font-weight: 520; line-height: 1.45; }
+
+/* ---------- Arriving and leaving ---------- */
+
+@keyframes rise { from { opacity: 0; transform: translateY(1.625rem); } }
+.rise { animation: rise 0.95s calc(var(--i, 0) * 65ms) var(--ease) backwards; }
+
+/* Words that rise out of their line, one after the other. */
+.word { display: inline-block; overflow: clip; margin: -0.12em -0.08em -0.2em; padding: 0.12em 0.08em 0.2em; vertical-align: top; }
+.word > span { display: inline-block; animation: word 1.15s calc(var(--i) * 55ms) var(--ease) backwards; }
+@keyframes word { from { transform: translateY(142%) rotate(3deg); } }
+
+/* Between light and dark, the new page spreads from the button over the old one. */
+@property --reach { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+::view-transition { pointer-events: none; }
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { z-index: 1; mask: radial-gradient(circle farthest-corner at var(--from-x) var(--from-y), #000 calc(var(--reach) - 30%), transparent var(--reach)); }
+
+.landing, .auth, .shell, .shell__content { transition: opacity 0.18s; }
+[data-leaving] :is(.landing, .auth), [data-leaving='all'] .shell, [data-leaving='page'] .shell__content { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+}
