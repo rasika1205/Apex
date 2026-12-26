@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import threading
+import time
 
 from services.problem import Problem
 
@@ -14,11 +15,13 @@ threading.Thread(target=_loop.run_forever, daemon=True).start()
 
 
 def load():
+    start = time.monotonic()
     from agents import (  # noqa: F401
         carrer_planner_agent, interview_prep_agent, profile_agent, rejection_analyzer_agent, resume_tailoring_agent, salary_agent,
     )
     from google.adk.runners import Runner  # noqa: F401
     ready.set()
+    print(f"Agents ready after {time.monotonic() - start:.0f} s", flush=True)
 
 
 async def _run(runner, prompt, user_id, session_id):

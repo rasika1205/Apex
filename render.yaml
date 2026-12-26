@@ -6,7 +6,8 @@ services:
     plan: free
     region: singapore
     rootDir: backend
-    buildCommand: pip install -r requirements.lock
+    # Compiling everything once lets the server load the agents several times faster after each sleep.
+    buildCommand: pip install -r requirements.lock && python -m compileall -q -j 0 --invalidation-mode unchecked-hash "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" .
     # One process, because it remembers the conversations of the career planner.
     startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120
     healthCheckPath: /health
